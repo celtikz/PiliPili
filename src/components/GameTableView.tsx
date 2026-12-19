@@ -194,6 +194,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         currentTurnPlayerId={state.currentTurnPlayerId}
         lastTrickWinnerId={state.lastTrickWinnerId}
         trickNumber={state.trickNumber}
+        activeMission={state.activeMission}
       />
       {/* Subtle dark vignette (no backdrop-blur for smooth WebGL performance) */}
       <div className="fixed inset-0 z-[1] bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0)_28%,rgba(12,6,4,0.62)_100%)] pointer-events-none" />
@@ -429,6 +430,16 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 <span aria-hidden="true">·</span>
                 <span>Somme des paris : <strong className="font-mono text-[#f5c419]">{state.totalBetsPlaced}</strong></span>
               </div>
+              {state.activeMission?.id === 'base_memory_3s' && state.memoryRevealEndsAt !== null && nowMs < state.memoryRevealEndsAt && (
+                <p className="text-xs font-bold text-[#f5c419] tabular-nums">
+                  Mémorisez vos cartes ! {Math.max(1, Math.ceil((state.memoryRevealEndsAt - nowMs) / 1000))}s restantes…
+                </p>
+              )}
+              {state.activeMission?.id === 'base_forbid_bet' && state.activeMission.forbiddenBetValue !== undefined && (
+                <p className="text-xs font-semibold text-[#fca5a5]">
+                  Mission : interdiction de parier <span className="font-mono">{state.activeMission.forbiddenBetValue}</span>.
+                </p>
+              )}
               {state.forbiddenBetForCurrentPlayer !== null && (
                 <p className="text-xs font-semibold text-[#fca5a5]">
                   Dernier pari : interdiction de parier <span className="font-mono">{state.forbiddenBetForCurrentPlayer}</span> (pour éviter l’égalité à {state.cardsDealt}).
@@ -446,6 +457,11 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           {(state.phase === 'TRICK_PLAY' || state.phase === 'TRICK_RESULT') && (
             is3D ? (
               <div className="flex flex-col items-center justify-end flex-1 w-full pb-1 gap-2">
+                {state.invertedValues && (
+                  <div className="bg-[#7f1d1d]/92 border border-[#f87171] px-3 py-0.5 rounded-lg text-[11px] font-semibold text-[#fecaca] shadow">
+                    Valeurs inversées : la plus petite carte (1 / Joker 0) remporte le pli !
+                  </div>
+                )}
                 {state.phase === 'TRICK_RESULT' && state.lastTrickWinnerId && (
                   <div className="bg-[rgba(22,12,8,0.92)] border border-[#f5c419] px-4 py-1 rounded-xl text-sm font-display font-bold text-[#f5c419] shadow-xl animate-fade-up">
                     {state.players.find((p) => p.id === state.lastTrickWinnerId)?.name} remporte le pli !
@@ -737,15 +753,25 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             <div className="mx-auto max-w-2xl bg-[rgba(34,20,14,0.95)] border-2 border-[#f5c419] rounded-2xl px-4 py-3 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-3 animate-fade-up">
               <div className="text-center sm:text-left">
                 <p className="font-display font-bold text-sm text-[#f5c419]">Combien de plis pariez-vous ?</p>
-                {state.myHiddenInFrontMode && (
+                {state.myHandHiddenReason === 'front' && (
                   <p className="text-[11px] text-[#e9dcc8]">
                     Mode Front : observez les cartes des autres !
+                  </p>
+                )}
+                {state.myHandHiddenReason === 'blind' && (
+                  <p className="text-[11px] text-[#e9dcc8]">
+                    Pari à l’aveugle : vous découvrirez vos cartes après les paris.
+                  </p>
+                )}
+                {state.myHandHiddenReason === 'memory' && (
+                  <p className="text-[11px] text-[#fca5a5]">
+                    Temps écoulé : pariez de mémoire !
                   </p>
                 )}
               </div>
               <div className="flex flex-wrap items-center justify-center gap-1.5">
                 {Array.from({ length: state.cardsDealt + 1 }, (_, n) => {
-                  const forbidden = state.forbiddenBetForCurrentPlayer === n;
+                  const forbidden = state.forbiddenBetValues.includes(n);
                   return (
                     <button
                       key={n}
@@ -757,7 +783,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                           ? 'bg-[#3a1616] border-[#7f1d1d] text-[#f87171]/60 line-through cursor-not-allowed'
                           : 'bg-[#1a0f0b] border-[#f5d6a5]/30 text-[#fbf6ec] hover:bg-[#f5c419] hover:text-[#1c100c] hover:border-[#1c100c]'
                       }`}
-                      title={forbidden ? 'Somme égale au nombre de cartes interdite' : `Parier ${n}`}
+                      title={forbidden ? 'Pari interdit' : `Parier ${n}`}
                     >
                       {n}
                     </button>
@@ -1097,7 +1123,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                         r.penalty > 0 ? 'text-[#fca5a5]' : 'text-[#86efac]'
                       }`}
                     >
-                      {r.penalty > 0 ? `+${r.penalty}` : 'Parfait'}
+                      {r.penalty > 0 ? `+${r.penalty}` : r.penalty < 0 ? `${r.penalty} Pili` : 'Parfait'}
                     </span>
                     <span className="flex items-center justify-end gap-1 font-mono font-bold text-[#fbf6ec]">
                       <ChiliIcon className="w-3.5 h-3.5" />

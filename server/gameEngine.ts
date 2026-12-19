@@ -2,6 +2,8 @@ import crypto from 'crypto';
 import {
   ALL_MISSIONS,
   AVATAR_COLOR_OPTIONS,
+  BASE_MISSION_IDS,
+  EXTRA_SPICY_MISSION_IDS,
   HAT_OPTIONS,
   MISSION_MAP,
   type ActiveMission,
@@ -9,6 +11,7 @@ import {
   type CardColor,
   type CheatEvent,
   type GameLogEntry,
+  type GameMode,
   type GamePhase,
   type HatId,
   type MissionId,
@@ -44,7 +47,7 @@ const BOT_NAMES = [
   'Riko',
 ];
 
-const DEFAULT_ENABLED_MISSIONS: MissionId[] = ALL_MISSIONS.map((m) => m.id);
+const DEFAULT_ENABLED_MISSIONS: MissionId[] = [...EXTRA_SPICY_MISSION_IDS];
 
 interface ServerPlayer {
   id: string;
@@ -84,12 +87,15 @@ interface ServerRoom {
   totalTricks: number;
   deck: PlayingCard[];
   currentTrick: PlayedCard[];
+  firstTrickWinnerId: string | null;
   lastTrickWinnerId: string | null;
   lastTrickWinningValue: number | null;
   pendingGiftPiliPlayerId: string | null;
   pendingSwapPilisPlayerId: string | null;
   pendingAdjustBetPlayerIds: string[];
+  pendingPassRemaining: number;
   passReturnPhase: 'TRICK_PLAY' | 'ROUND_SUMMARY' | null;
+  memoryRevealEndsAt: number | null;
   activeCheatEvent: CheatEvent | null;
   players: ServerPlayer[];
   roundHistory: RoundHistoryEntry[];
@@ -237,12 +243,15 @@ export class PiliPiliEngine {
       totalTricks: 5,
       deck: [],
       currentTrick: [],
+      firstTrickWinnerId: null,
       lastTrickWinnerId: null,
       lastTrickWinningValue: null,
       pendingGiftPiliPlayerId: null,
       pendingSwapPilisPlayerId: null,
       pendingAdjustBetPlayerIds: [],
+      pendingPassRemaining: 0,
       passReturnPhase: null,
+      memoryRevealEndsAt: null,
       activeCheatEvent: null,
       players: [player],
       roundHistory: [],
@@ -402,15 +411,35 @@ export class PiliPiliEngine {
     if (!player?.isHost) throw new Error('Seul l’hôte peut modifier les réglages.');
     if (room.phase !== 'LOBBY') throw new Error('Impossible de modifier pendant la partie.');
 
-    if (partial.mode === 'classic' || partial.mode === 'missions') {
+    const validModes: GameMode[] = ['classic', 'missions_base', 'missions', 'missions_all'];
+    if (partial.mode && validModes.includes(partial.mode)) {
+      const modeChanged = room.settings.mode !== partial.mode;
       room.settings.mode = partial.mode;
+      if (modeChanged && !Array.isArray(partial.enabledMissions)) {
+        if (partial.mode === 'missions_base') {
+          room.settings.enabledMissions = [...BASE_MISSION_IDS];
+        } else if (partial.mode === 'missions') {
+          room.settings.enabledMissions = [...EXTRA_SPICY_MISSION_IDS];
+        } else if (partial.mode === 'missions_all') {
+          room.settings.enabledMissions = ALL_MISSIONS.map((m) => m.id);
+        }
+      }
     }
     if (typeof partial.targetPilis === 'number' && partial.targetPilis >= 3 && partial.targetPilis <= 15) {
       room.settings.targetPilis = Math.round(partial.targetPilis);
     }
     if (Array.isArray(partial.enabledMissions)) {
       const valid = partial.enabledMissions.filter((id): id is MissionId => id in MISSION_MAP);
-      room.settings.enabledMissions = valid.length > 0 ? [...new Set(valid)] : [...DEFAULT_ENABLED_MISSIONS];
+      if (valid.length > 0) {
+        room.settings.enabledMissions = [...new Set(valid)];
+      } else {
+        room.settings.enabledMissions =
+          room.settings.mode === 'missions_base'
+            ? [...BASE_MISSION_IDS]
+            : room.settings.mode === 'missions_all'
+              ? ALL_MISSIONS.map((m) => m.id)
+              : [...EXTRA_SPICY_MISSION_IDS];
+      }
     }
     this.onBroadcast(room.code);
   }
@@ -544,8 +573,18 @@ export class PiliPiliEngine {
   }
 
   private drawMission(room: ServerRoom): ActiveMission | null {
-    if (room.settings.mode !== 'missions') return null;
-    const pool = room.settings.enabledMissions.length > 0 ? room.settings.enabledMissions : DEFAULT_ENABLED_MISSIONS;
+    if (room.settings.mode === 'classic') return null;
+
+    const allowedForMode =
+      room.settings.mode === 'missions_base'
+        ? BASE_MISSION_IDS
+        : room.settings.mode === 'missions'
+          ? EXTRA_SPICY_MISSION_IDS
+          : ALL_MISSIONS.map((m) => m.id);
+
+    const enabledInMode = room.settings.enabledMissions.filter((id) => allowedForMode.includes(id));
+    const pool = enabledInMode.length > 0 ? enabledInMode : allowedForMode;
+
     // Avoid immediate repeat if pool > 1
     const prevId = room.activeMission?.id;
     const filtered = pool.length > 1 ? pool.filter((id) => id !== prevId) : pool;
@@ -556,13 +595,20 @@ export class PiliPiliEngine {
     if (def.cardOptions && def.cardOptions.length > 0) {
       cardsToDeal = def.cardOptions[Math.floor(Math.random() * def.cardOptions.length)];
     }
-    // Leave room for draw_two (+2 cards each) or saboteurs (+2 cards each)
-    const reserve = pickedId === 'draw_two' || pickedId === 'saboteurs' ? 2 : 0;
+    // Leave room for draw_two (+2), saboteurs (+2), or base_draw_one (+1)
+    const reserve =
+      pickedId === 'draw_two' || pickedId === 'saboteurs'
+        ? 2
+        : pickedId === 'base_draw_one'
+          ? 1
+          : 0;
     cardsToDeal = Math.max(2, Math.min(cardsToDeal, Math.max(2, maxSafeCards - reserve)));
     return {
       id: pickedId,
       cardsToDeal,
       direction: def.hasDirection ? (Math.random() < 0.5 ? 'left' : 'right') : undefined,
+      forbiddenBetValue: pickedId === 'base_forbid_bet' ? (Math.random() < 0.5 ? 0 : 1) : undefined,
+      passCount: pickedId === 'base_pass_x' ? (Math.random() < 0.65 ? 1 : 2) : undefined,
     };
   }
 
@@ -619,12 +665,15 @@ export class PiliPiliEngine {
     room.totalTricks = room.cardsDealt;
     room.trickNumber = 0;
     room.currentTrick = [];
+    room.firstTrickWinnerId = null;
     room.lastTrickWinnerId = null;
     room.lastTrickWinningValue = null;
     room.pendingGiftPiliPlayerId = null;
     room.pendingSwapPilisPlayerId = null;
     room.pendingAdjustBetPlayerIds = [];
+    room.pendingPassRemaining = 0;
     room.passReturnPhase = null;
+    room.memoryRevealEndsAt = null;
     room.activeCheatEvent = null;
     room.lastRoundResults = null;
 
@@ -732,6 +781,18 @@ export class PiliPiliEngine {
     room.turnOrder = this.buildTurnOrder(room, dealer.id);
     room.turnPointer = 0;
 
+    if (room.activeMission?.id === 'base_memory_3s') {
+      room.memoryRevealEndsAt = Date.now() + 3000;
+      this.addLog(room, 'Mémoire 3s : mémorisez vos cartes avant qu’elles ne se retournent !', 'warn');
+      this.schedule(room, 3050, () => {
+        if (room.phase === 'BETTING' && room.activeMission?.id === 'base_memory_3s') {
+          this.onBroadcast(room.code);
+        }
+      });
+    } else {
+      room.memoryRevealEndsAt = null;
+    }
+
     // Advance past any saboteurs at the start
     this.advancePastSaboteursInBetting(room);
     this.onBroadcast(room.code);
@@ -771,6 +832,16 @@ export class PiliPiliEngine {
     return null;
   }
 
+  private getForbiddenBetValues(room: ServerRoom, playerId: string): number[] {
+    const blocked = new Set<number>();
+    const sumForbidden = this.getForbiddenBet(room, playerId);
+    if (sumForbidden !== null) blocked.add(sumForbidden);
+    if (room.activeMission?.id === 'base_forbid_bet' && room.activeMission.forbiddenBetValue !== undefined) {
+      blocked.add(room.activeMission.forbiddenBetValue);
+    }
+    return [...blocked];
+  }
+
   public placeBet(code: string, playerId: string, bet: number) {
     const room = this.rooms.get(code);
     if (!room || room.phase !== 'BETTING') return;
@@ -783,6 +854,11 @@ export class PiliPiliEngine {
     if (cleanBet < 0 || cleanBet > room.cardsDealt) {
       throw new Error(`Le pari doit être entre 0 et ${room.cardsDealt}.`);
     }
+    const missionForbidden =
+      room.activeMission?.id === 'base_forbid_bet' ? room.activeMission.forbiddenBetValue : undefined;
+    if (missionForbidden !== undefined && cleanBet === missionForbidden) {
+      throw new Error(`Mission Pari interdit : impossible de parier ${missionForbidden}.`);
+    }
     const forbidden = this.getForbiddenBet(room, playerId);
     if (forbidden !== null && cleanBet === forbidden) {
       throw new Error(`Pari interdit : la somme ne peut pas égaler ${room.cardsDealt}.`);
@@ -794,6 +870,7 @@ export class PiliPiliEngine {
     this.advancePastSaboteursInBetting(room);
 
     if (room.turnPointer >= room.turnOrder.length) {
+      room.memoryRevealEndsAt = null;
       this.onAfterBetting(room);
     } else {
       this.onBroadcast(room.code);
@@ -804,10 +881,11 @@ export class PiliPiliEngine {
   private onAfterBetting(room: ServerRoom) {
     const mId = room.activeMission?.id;
 
-    if (mId === 'draw_two') {
+    if (mId === 'draw_two' || mId === 'base_draw_one') {
+      const drawCount = mId === 'draw_two' ? 2 : 1;
       let drawn = false;
       for (const p of room.players) {
-        for (let i = 0; i < 2; i++) {
+        for (let i = 0; i < drawCount; i++) {
           const extra = room.deck.pop();
           if (extra) {
             p.hand.push(extra);
@@ -819,7 +897,13 @@ export class PiliPiliEngine {
       if (drawn) {
         room.totalTricks = Math.max(...room.players.map((p) => p.hand.length));
       }
-      this.addLog(room, 'Pioche +2 : chaque joueur reçoit 2 cartes supplémentaires !', 'accent');
+      this.addLog(
+        room,
+        mId === 'draw_two'
+          ? 'Pioche +2 : chaque joueur reçoit 2 cartes supplémentaires !'
+          : 'Pioche +1 : chaque joueur reçoit 1 carte supplémentaire !',
+        'accent',
+      );
     }
 
     if (mId === 'mystery_card') {
@@ -846,7 +930,27 @@ export class PiliPiliEngine {
       return;
     }
 
+    if (mId === 'base_pass_all') {
+      const dir = room.activeMission?.direction === 'left' ? 1 : -1;
+      const hands = room.players.map((p) => p.hand);
+      for (let i = 0; i < room.players.length; i++) {
+        const receiverIndex = (i + dir + room.players.length) % room.players.length;
+        room.players[receiverIndex].hand = hands[i];
+      }
+      const dirLabel = room.activeMission?.direction === 'left' ? 'gauche' : 'droite';
+      this.addLog(room, `Échange total : toutes les mains tournent vers la ${dirLabel} !`, 'accent');
+      this.startTrickPlay(room);
+      return;
+    }
+
     if (mId === 'pass_one') {
+      room.pendingPassRemaining = 1;
+      this.enterPassOneCardPhase(room, 'TRICK_PLAY');
+      return;
+    }
+
+    if (mId === 'base_pass_x') {
+      room.pendingPassRemaining = room.activeMission?.passCount ?? 1;
       this.enterPassOneCardPhase(room, 'TRICK_PLAY');
       return;
     }
@@ -960,6 +1064,12 @@ export class PiliPiliEngine {
       }
       this.addLog(room, 'Les cartes ont été échangées !', 'info');
       const next = room.passReturnPhase ?? 'TRICK_PLAY';
+      if (room.pendingPassRemaining > 1) {
+        room.pendingPassRemaining -= 1;
+        this.enterPassOneCardPhase(room, next);
+        return;
+      }
+      room.pendingPassRemaining = 0;
       room.passReturnPhase = null;
       if (next === 'TRICK_PLAY') {
         if (room.trickNumber === 0) this.startTrickPlay(room);
@@ -1084,16 +1194,22 @@ export class PiliPiliEngine {
   }
 
   private resolveTrick(room: ServerRoom) {
+    const inverted = room.activeMission?.id === 'base_inverted_values';
     // First played card wins ties (only possible if Joker matches another card's exact value)
     let winnerEntry = room.currentTrick[0];
     for (let i = 1; i < room.currentTrick.length; i++) {
-      if (room.currentTrick[i].declaredValue > winnerEntry.declaredValue) {
+      const candidate = room.currentTrick[i].declaredValue;
+      const best = winnerEntry.declaredValue;
+      if (inverted ? candidate < best : candidate > best) {
         winnerEntry = room.currentTrick[i];
       }
     }
 
     const winner = room.players.find((p) => p.id === winnerEntry.playerId)!;
     winner.tricksWon += 1;
+    if (room.trickNumber === 1) {
+      room.firstTrickWinnerId = winner.id;
+    }
     room.lastTrickWinnerId = winner.id;
     room.lastTrickWinningValue = winnerEntry.declaredValue;
     room.turnOrder = this.buildTurnOrder(room, winner.id);
@@ -1220,7 +1336,10 @@ export class PiliPiliEngine {
   }
 
   private finishRound(room: ServerRoom, swapNames: Record<string, string> = {}) {
-    const isDouble = room.activeMission?.id === 'double_pilis';
+    const mId = room.activeMission?.id;
+    const isDouble = mId === 'double_pilis';
+    const isDiscardOnSuccess = mId === 'base_discard_pilis';
+    const isFirstLastPenalty = mId === 'base_first_last_penalty';
     const results: RoundPlayerResult[] = [];
 
     for (const p of room.players) {
@@ -1228,10 +1347,23 @@ export class PiliPiliEngine {
       let penalty = 0;
       if (p.role !== 'saboteur' && p.bet !== null) {
         const diff = Math.abs(p.bet - p.tricksWon);
-        penalty = isDouble ? diff * 2 : diff;
+        if (diff === 0 && isDiscardOnSuccess && p.bet > 0) {
+          penalty = -Math.min(p.pilis, p.bet);
+        } else {
+          penalty = isDouble ? diff * 2 : diff;
+        }
       }
-      p.pilis += penalty;
-      room.pilisBankRemaining = Math.max(0, room.pilisBankRemaining - penalty);
+      if (isFirstLastPenalty) {
+        if (room.firstTrickWinnerId === p.id) penalty += 1;
+        if (room.lastTrickWinnerId === p.id) penalty += 1;
+      }
+
+      p.pilis = Math.max(0, p.pilis + penalty);
+      if (penalty > 0) {
+        room.pilisBankRemaining = Math.max(0, room.pilisBankRemaining - penalty);
+      } else if (penalty < 0) {
+        room.pilisBankRemaining = Math.min(23, room.pilisBankRemaining - penalty);
+      }
       results.push({
         playerId: p.id,
         name: p.name,
@@ -1394,121 +1526,127 @@ export class PiliPiliEngine {
       return;
     }
 
-    if (room.phase === 'TRICK_PLAY' && room.activeMission?.id === 'simultaneous') {
-      for (const p of room.players) {
-        if (p.isBot && !room.currentTrick.some((pc) => pc.playerId === p.id) && p.hand.length > 0) {
-          this.schedule(room, delayBase + Math.random() * 500, () => {
-            if (room.phase !== 'TRICK_PLAY' || room.currentTrick.some((pc) => pc.playerId === p.id)) return;
-            const playable = this.getPlayableCards(room, p);
-            const decision = chooseBotPlay({
-              difficulty: p.botDifficulty ?? 'clever',
-              hand: p.hand,
-              playableCards: playable,
-              cardsDealt: room.cardsDealt,
-              totalTricks: room.totalTricks,
-              forbiddenBet: null,
-              playerCount: room.players.length,
-              bet: p.bet,
-              tricksWon: p.tricksWon,
-              role: p.role,
-              currentTrick: room.currentTrick,
-              isLastTrick: room.trickNumber >= room.totalTricks,
-              highestInTrick: null,
-              otherVisibleCards: [],
+      if (room.phase === 'TRICK_PLAY' && room.activeMission?.id === 'simultaneous') {
+        for (const p of room.players) {
+          if (p.isBot && !room.currentTrick.some((pc) => pc.playerId === p.id) && p.hand.length > 0) {
+            this.schedule(room, delayBase + Math.random() * 500, () => {
+              if (room.phase !== 'TRICK_PLAY' || room.currentTrick.some((pc) => pc.playerId === p.id)) return;
+              const playable = this.getPlayableCards(room, p);
+              const decision = chooseBotPlay({
+                difficulty: p.botDifficulty ?? 'clever',
+                hand: p.hand,
+                playableCards: playable,
+                cardsDealt: room.cardsDealt,
+                totalTricks: room.totalTricks,
+                forbiddenBet: null,
+                playerCount: room.players.length,
+                bet: p.bet,
+                tricksWon: p.tricksWon,
+                role: p.role,
+                currentTrick: room.currentTrick,
+                isLastTrick: room.trickNumber >= room.totalTricks,
+                highestInTrick: null,
+                otherVisibleCards: [],
+              });
+              this.playCard(room.code, p.id, decision.cardId, decision.jokerValue);
             });
-            this.playCard(room.code, p.id, decision.cardId, decision.jokerValue);
+          }
+        }
+        return;
+      }
+
+      // Sequential phases
+      const activeId = this.getCurrentTurnPlayerId(room);
+      if (!activeId) return;
+      const active = room.players.find((p) => p.id === activeId);
+      if (!active || !active.isBot) return;
+
+      this.schedule(room, delayBase, () => {
+        if (this.getCurrentTurnPlayerId(room) !== active.id) return;
+
+        if (room.phase === 'BETTING') {
+          const otherVisibleCards =
+            room.activeMission?.id === 'front_cards' || room.activeMission?.id === 'base_front_card'
+              ? room.players.filter((x) => x.id !== active.id).flatMap((x) => x.hand)
+              : [];
+          const bet = chooseBotBet({
+            difficulty: active.botDifficulty ?? 'clever',
+            hand: active.hand,
+            playableCards: active.hand,
+            cardsDealt: room.cardsDealt,
+            totalTricks: room.totalTricks,
+            forbiddenBet: this.getForbiddenBet(room, active.id),
+            forbiddenBets: this.getForbiddenBetValues(room, active.id),
+            invertedValues: room.activeMission?.id === 'base_inverted_values',
+            playerCount: room.players.length,
+            bet: active.bet,
+            tricksWon: active.tricksWon,
+            role: active.role,
+            currentTrick: room.currentTrick,
+            isLastTrick: false,
+            highestInTrick: null,
+            otherVisibleCards,
           });
+          this.placeBet(room.code, active.id, bet);
+        } else if (room.phase === 'ADJUST_BET') {
+          const pick = chooseBotAdjustBet(
+            room.players.map((x) => ({
+              id: x.id,
+              bet: x.bet,
+              pilis: x.pilis,
+              tricksMax: room.totalTricks,
+            })),
+            active.id,
+          );
+          this.adjustBet(room.code, active.id, pick.targetPlayerId, pick.delta);
+        } else if (room.phase === 'TRICK_PLAY') {
+          // Occasionally bot tries to cheat during guardians mission!
+          if (
+            room.activeMission?.id === 'guardians' &&
+            active.role !== 'guardian' &&
+            !active.hasCheatedThisRound &&
+            active.pilis > 0 &&
+            !room.activeCheatEvent &&
+            Math.random() < 0.25
+          ) {
+            this.cheatAttempt(room.code, active.id);
+          }
+          const playable = this.getPlayableCards(room, active);
+          const inverted = room.activeMission?.id === 'base_inverted_values';
+          const trickBest =
+            room.currentTrick.length > 0
+              ? inverted
+                ? Math.min(...room.currentTrick.map((c) => c.declaredValue))
+                : Math.max(...room.currentTrick.map((c) => c.declaredValue))
+              : null;
+          const decision = chooseBotPlay({
+            difficulty: active.botDifficulty ?? 'clever',
+            hand: active.hand,
+            playableCards: playable,
+            cardsDealt: room.cardsDealt,
+            totalTricks: room.totalTricks,
+            forbiddenBet: null,
+            invertedValues: inverted,
+            playerCount: room.players.length,
+            bet: active.bet,
+            tricksWon: active.tricksWon,
+            role: active.role,
+            currentTrick: room.currentTrick,
+            isLastTrick: room.trickNumber >= room.totalTricks,
+            highestInTrick: trickBest,
+            otherVisibleCards: [],
+          });
+          this.playCard(room.code, active.id, decision.cardId, decision.jokerValue);
+        } else if (room.phase === 'GIFT_PILI') {
+          const opps = room.players.filter((x) => x.id !== active.id).map((x) => ({ id: x.id, pilis: x.pilis }));
+          const targetId = opps.length > 0 ? chooseBotGiftPiliTarget(opps) : null;
+          this.giftPili(room.code, active.id, targetId);
+        } else if (room.phase === 'SWAP_PILIS') {
+          const opps = room.players.filter((x) => x.id !== active.id).map((x) => ({ id: x.id, pilis: x.pilis }));
+          const targetId = chooseBotSwapPilisTarget(active.pilis, opps);
+          this.swapPilis(room.code, active.id, targetId);
         }
-      }
-      return;
-    }
-
-    // Sequential phases
-    const activeId = this.getCurrentTurnPlayerId(room);
-    if (!activeId) return;
-    const active = room.players.find((p) => p.id === activeId);
-    if (!active || !active.isBot) return;
-
-    this.schedule(room, delayBase, () => {
-      if (this.getCurrentTurnPlayerId(room) !== active.id) return;
-
-      if (room.phase === 'BETTING') {
-        const otherVisibleCards =
-          room.activeMission?.id === 'front_cards'
-            ? room.players.filter((x) => x.id !== active.id).flatMap((x) => x.hand)
-            : [];
-        const bet = chooseBotBet({
-          difficulty: active.botDifficulty ?? 'clever',
-          hand: active.hand,
-          playableCards: active.hand,
-          cardsDealt: room.cardsDealt,
-          totalTricks: room.totalTricks,
-          forbiddenBet: this.getForbiddenBet(room, active.id),
-          playerCount: room.players.length,
-          bet: active.bet,
-          tricksWon: active.tricksWon,
-          role: active.role,
-          currentTrick: room.currentTrick,
-          isLastTrick: false,
-          highestInTrick: null,
-          otherVisibleCards,
-        });
-        this.placeBet(room.code, active.id, bet);
-      } else if (room.phase === 'ADJUST_BET') {
-        const pick = chooseBotAdjustBet(
-          room.players.map((x) => ({
-            id: x.id,
-            bet: x.bet,
-            pilis: x.pilis,
-            tricksMax: room.totalTricks,
-          })),
-          active.id,
-        );
-        this.adjustBet(room.code, active.id, pick.targetPlayerId, pick.delta);
-      } else if (room.phase === 'TRICK_PLAY') {
-        // Occasionally bot tries to cheat during guardians mission!
-        if (
-          room.activeMission?.id === 'guardians' &&
-          active.role !== 'guardian' &&
-          !active.hasCheatedThisRound &&
-          active.pilis > 0 &&
-          !room.activeCheatEvent &&
-          Math.random() < 0.25
-        ) {
-          this.cheatAttempt(room.code, active.id);
-        }
-        const playable = this.getPlayableCards(room, active);
-        const highestInTrick =
-          room.currentTrick.length > 0
-            ? Math.max(...room.currentTrick.map((c) => c.declaredValue))
-            : null;
-        const decision = chooseBotPlay({
-          difficulty: active.botDifficulty ?? 'clever',
-          hand: active.hand,
-          playableCards: playable,
-          cardsDealt: room.cardsDealt,
-          totalTricks: room.totalTricks,
-          forbiddenBet: null,
-          playerCount: room.players.length,
-          bet: active.bet,
-          tricksWon: active.tricksWon,
-          role: active.role,
-          currentTrick: room.currentTrick,
-          isLastTrick: room.trickNumber >= room.totalTricks,
-          highestInTrick,
-          otherVisibleCards: [],
-        });
-        this.playCard(room.code, active.id, decision.cardId, decision.jokerValue);
-      } else if (room.phase === 'GIFT_PILI') {
-        const opps = room.players.filter((x) => x.id !== active.id).map((x) => ({ id: x.id, pilis: x.pilis }));
-        const targetId = opps.length > 0 ? chooseBotGiftPiliTarget(opps) : null;
-        this.giftPili(room.code, active.id, targetId);
-      } else if (room.phase === 'SWAP_PILIS') {
-        const opps = room.players.filter((x) => x.id !== active.id).map((x) => ({ id: x.id, pilis: x.pilis }));
-        const targetId = chooseBotSwapPilisTarget(active.pilis, opps);
-        this.swapPilis(room.code, active.id, targetId);
-      }
-    });
+      });
   }
 
   public getStateForPlayer(code: string, viewerId: string): RoomStateView | null {
@@ -1520,22 +1658,43 @@ export class PiliPiliEngine {
     const currentTurnPlayerId = this.getCurrentTurnPlayerId(room);
     const dealerId = room.players[room.dealerIndex]?.id ?? null;
     const mId = room.activeMission?.id;
-    const isFrontBetting = mId === 'front_cards' && (room.phase === 'BETTING' || room.phase === 'MISSION_REVEAL');
+    const isFrontBetting =
+      (mId === 'front_cards' || mId === 'base_front_card') &&
+      (room.phase === 'BETTING' || room.phase === 'MISSION_REVEAL');
+    const isBlindBetting =
+      mId === 'base_blind_bet' &&
+      (room.phase === 'BETTING' || room.phase === 'MISSION_REVEAL');
+    const isMemoryHidden =
+      mId === 'base_memory_3s' &&
+      room.phase === 'BETTING' &&
+      room.memoryRevealEndsAt !== null &&
+      Date.now() >= room.memoryRevealEndsAt;
+    const myHandHiddenReason: 'front' | 'blind' | 'memory' | null = isFrontBetting
+      ? 'front'
+      : isBlindBetting
+        ? 'blind'
+        : isMemoryHidden
+          ? 'memory'
+          : null;
+    const hideMyHand = myHandHiddenReason !== null;
+
     const isVisibleCardsMode =
-      mId === 'visible_cards' &&
+      (mId === 'visible_cards' || mId === 'base_visible_all') &&
       room.phase !== 'LOBBY' &&
       room.phase !== 'MISSION_REVEAL' &&
       room.phase !== 'BETTING';
 
-    const maxPilisIds = isVisibleCardsMode ? new Set(this.getMaxPilisPlayerIds(room)) : new Set<string>();
+    const maxPilisIds =
+      mId === 'visible_cards' && isVisibleCardsMode ? new Set(this.getMaxPilisPlayerIds(room)) : new Set<string>();
     const isSimul = mId === 'simultaneous';
+    const invertedValues = mId === 'base_inverted_values';
 
     const players: PlayerPublicView[] = room.players.map((p) => {
       const isSelf = p.id === viewerId;
       let visibleHand: PlayingCard[] | undefined;
       if (isFrontBetting && !isSelf) {
         visibleHand = p.hand;
-      } else if (isVisibleCardsMode && !isSelf && !maxPilisIds.has(p.id)) {
+      } else if (isVisibleCardsMode && !isSelf && (mId === 'base_visible_all' || !maxPilisIds.has(p.id))) {
         visibleHand = p.hand;
       }
 
@@ -1575,7 +1734,9 @@ export class PiliPiliEngine {
     const totalBetsPlaced = room.players.reduce((sum, p) => sum + (p.bet ?? 0), 0);
     const highestCardValueInTrick =
       room.currentTrick.some((c) => !c.hidden)
-        ? Math.max(...room.currentTrick.filter((c) => !c.hidden).map((c) => c.declaredValue))
+        ? invertedValues
+          ? Math.min(...room.currentTrick.filter((c) => !c.hidden).map((c) => c.declaredValue))
+          : Math.max(...room.currentTrick.filter((c) => !c.hidden).map((c) => c.declaredValue))
         : null;
 
     // Mask hidden cards in simultaneous mode before reveal
@@ -1591,8 +1752,13 @@ export class PiliPiliEngine {
       return pc;
     });
 
-    // If activeCheatEvent is unresolved, only reveal cheater identity to Guardians or self (hide text if you're not guardian? Actually guardians must know WHO to accuse so we show the suspect prompt cleanly!)
     const activeCheatEvent = room.activeCheatEvent ? { ...room.activeCheatEvent } : null;
+    const forbiddenBetValues =
+      room.phase === 'BETTING' && currentTurnPlayerId === viewerId
+        ? this.getForbiddenBetValues(room, viewerId)
+        : room.phase === 'BETTING' && mId === 'base_forbid_bet' && room.activeMission?.forbiddenBetValue !== undefined
+          ? [room.activeMission.forbiddenBetValue]
+          : [];
 
     return {
       code: room.code,
@@ -1609,6 +1775,8 @@ export class PiliPiliEngine {
         room.phase === 'BETTING' && currentTurnPlayerId === viewerId
           ? this.getForbiddenBet(room, viewerId)
           : null,
+      forbiddenBetValues,
+      invertedValues,
       totalBetsPlaced,
       currentTrick: projectedTrick,
       lastTrickWinnerId: room.lastTrickWinnerId,
@@ -1616,8 +1784,10 @@ export class PiliPiliEngine {
       highestCardValueInTrick,
       playableCardIds: playableCards.map((c) => c.id),
       myId: viewerId,
-      myHand: isFrontBetting ? [] : viewer.hand,
-      myHiddenInFrontMode: isFrontBetting,
+      myHand: hideMyHand ? [] : viewer.hand,
+      myHiddenInFrontMode: hideMyHand,
+      myHandHiddenReason,
+      memoryRevealEndsAt: room.memoryRevealEndsAt,
       pendingGiftPiliPlayerId: room.pendingGiftPiliPlayerId,
       pendingSwapPilisPlayerId: room.pendingSwapPilisPlayerId,
       pendingAdjustBetPlayerIds: [...room.pendingAdjustBetPlayerIds],

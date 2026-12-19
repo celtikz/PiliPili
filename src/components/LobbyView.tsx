@@ -14,6 +14,8 @@ import {
 import {
   ALL_MISSIONS,
   AVATAR_COLOR_OPTIONS,
+  BASE_MISSION_IDS,
+  EXTRA_SPICY_MISSION_IDS,
   HAT_OPTIONS,
   type BotDifficulty,
   type HatId,
@@ -75,11 +77,26 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     }
   };
 
+  const visibleMissions =
+    state.settings.mode === 'missions_base'
+      ? ALL_MISSIONS.filter((m) => BASE_MISSION_IDS.includes(m.id))
+      : state.settings.mode === 'missions'
+        ? ALL_MISSIONS.filter((m) => EXTRA_SPICY_MISSION_IDS.includes(m.id))
+        : state.settings.mode === 'missions_all'
+          ? ALL_MISSIONS
+          : [];
+
+  const visibleMissionIds = visibleMissions.map((m) => m.id);
+  const enabledVisibleCount = visibleMissionIds.filter((id) =>
+    state.settings.enabledMissions.includes(id),
+  ).length;
+
   const toggleMission = (id: MissionId) => {
     if (!isHost) return;
     const set = new Set(state.settings.enabledMissions);
     if (set.has(id)) {
-      if (set.size === 1) return; // keep at least 1 mission
+      const remainingInMode = visibleMissionIds.filter((mid) => mid !== id && set.has(mid));
+      if (remainingInMode.length === 0) return; // keep at least 1 mission in active pack
       set.delete(id);
     } else {
       set.add(id);
@@ -89,7 +106,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
   const selectAllMissions = () => {
     if (!isHost) return;
-    onUpdateSettings({ enabledMissions: ALL_MISSIONS.map((m) => m.id) });
+    onUpdateSettings({ enabledMissions: [...new Set([...state.settings.enabledMissions, ...visibleMissionIds])] });
   };
 
   return (
@@ -395,6 +412,18 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 <button
                   type="button"
                   disabled={!isHost}
+                  onClick={() => onUpdateSettings({ mode: 'missions_base' })}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default ${
+                    state.settings.mode === 'missions_base'
+                      ? 'bg-[#188a65] text-[#fbf6ec]'
+                      : 'text-[#d8c8b0] hover:text-[#fbf6ec]'
+                  }`}
+                >
+                  Missions Base (12)
+                </button>
+                <button
+                  type="button"
+                  disabled={!isHost}
                   onClick={() => onUpdateSettings({ mode: 'missions' })}
                   className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default ${
                     state.settings.mode === 'missions'
@@ -402,7 +431,19 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       : 'text-[#d8c8b0] hover:text-[#fbf6ec]'
                   }`}
                 >
-                  Avec cartes Mission
+                  Extra Spicy (15)
+                </button>
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() => onUpdateSettings({ mode: 'missions_all' })}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default ${
+                    state.settings.mode === 'missions_all'
+                      ? 'bg-[#ea580c] text-[#fbf6ec]'
+                      : 'text-[#d8c8b0] hover:text-[#fbf6ec]'
+                  }`}
+                >
+                  Tout mélangé ({ALL_MISSIONS.length})
                 </button>
               </div>
             </div>
@@ -434,11 +475,18 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </div>
 
           {/* Mission deck toggle */}
-          {state.settings.mode === 'missions' && (
+          {state.settings.mode !== 'classic' && (
             <div className="space-y-3 pt-4 border-t border-[#f5d6a5]/12">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display font-bold text-sm text-[#fbf6ec]">
-                  Cartes Mission actives <span className="font-mono text-xs text-[#f5c419] tabular-nums ml-1">{state.settings.enabledMissions.length}/{ALL_MISSIONS.length}</span>
+                  {state.settings.mode === 'missions_base'
+                    ? 'Missions de Base'
+                    : state.settings.mode === 'missions'
+                      ? 'Missions Extra Spicy'
+                      : 'Toutes les Missions'}{' '}
+                  <span className="font-mono text-xs text-[#f5c419] tabular-nums ml-1">
+                    {enabledVisibleCount}/{visibleMissions.length}
+                  </span>
                 </h3>
                 {isHost && (
                   <button
@@ -452,8 +500,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               </div>
 
               <div className="grid sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-1">
-                {ALL_MISSIONS.map((m) => {
+                {visibleMissions.map((m) => {
                   const active = state.settings.enabledMissions.includes(m.id);
+                  const expert = Boolean(m.isExpert);
                   return (
                     <button
                       key={m.id}
@@ -463,18 +512,28 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       title={m.description}
                       className={`flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all cursor-pointer disabled:cursor-default ${
                         active
-                          ? 'bg-[#f5c419]/15 border-[#f5c419]/60 text-[#fbf6ec]'
+                          ? expert
+                            ? 'bg-[#dc2626]/20 border-[#f87171]/70 text-[#fbf6ec]'
+                            : 'bg-[#f5c419]/15 border-[#f5c419]/60 text-[#fbf6ec]'
                           : 'bg-[#190e0b]/70 border-[#f5d6a5]/10 text-[#9c8771] opacity-65'
                       }`}
                     >
-                      <div className={`w-9 h-10 rounded-md flex items-center justify-center shrink-0 border border-[#1c100c] ${active ? 'bg-[#f5c419]' : 'bg-[#6e5d4b]'}`}>
+                      <div
+                        className={`w-9 h-10 rounded-md flex items-center justify-center shrink-0 border border-[#1c100c] ${
+                          active
+                            ? expert
+                              ? 'bg-[#fee2e2]'
+                              : 'bg-[#f5c419]'
+                            : 'bg-[#6e5d4b]'
+                        }`}
+                      >
                         <MissionIconSvg id={m.id} className="w-7 h-7" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold text-xs truncate">{m.name}</div>
                         <div className="text-[11px] opacity-80 truncate">{m.shortLabel}</div>
                       </div>
-                      {active && <Check className="w-3.5 h-3.5 text-[#f5c419] shrink-0" />}
+                      {active && <Check className={`w-3.5 h-3.5 shrink-0 ${expert ? 'text-[#f87171]' : 'text-[#f5c419]'}`} />}
                     </button>
                   );
                 })}

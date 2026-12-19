@@ -7,7 +7,10 @@ export interface PlayingCard {
   color: CardColor;
 }
 
+export type MissionPack = 'base' | 'extra_spicy';
+
 export type MissionId =
+  // Extra Spicy
   | 'escalade'
   | 'mystery_card'
   | 'draw_two'
@@ -22,7 +25,19 @@ export type MissionId =
   | 'visible_cards'
   | 'front_cards'
   | 'double_pilis'
-  | 'saboteurs';
+  | 'saboteurs'
+  // Base Pili-Pili
+  | 'base_pass_x'
+  | 'base_pass_all'
+  | 'base_forbid_bet'
+  | 'base_front_card'
+  | 'base_draw_one'
+  | 'base_visible_all'
+  | 'base_blind_bet'
+  | 'base_discard_pilis'
+  | 'base_inverted_values'
+  | 'base_memory_3s'
+  | 'base_first_last_penalty';
 
 export type MissionTiming =
   | 'pre_bet'
@@ -41,15 +56,20 @@ export interface MissionDefinition {
   hasDirection?: boolean;
   timing: MissionTiming;
   badgeText: string;
+  packs: MissionPack[];
+  isExpert?: boolean;
 }
 
 export interface ActiveMission {
   id: MissionId;
   cardsToDeal: number;
   direction?: 'left' | 'right';
+  forbiddenBetValue?: 0 | 1;
+  passCount?: number;
 }
 
 export const ALL_MISSIONS: MissionDefinition[] = [
+  // === EXTRA SPICY ===
   {
     id: 'escalade',
     name: 'Escalade',
@@ -59,6 +79,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 5,
     timing: 'play_rule',
     badgeText: '↑',
+    packs: ['extra_spicy'],
   },
   {
     id: 'mystery_card',
@@ -69,6 +90,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 5,
     timing: 'post_bet',
     badgeText: '?',
+    packs: ['extra_spicy'],
   },
   {
     id: 'draw_two',
@@ -79,6 +101,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 3,
     timing: 'post_bet',
     badgeText: '+2',
+    packs: ['extra_spicy'],
   },
   {
     id: 'extremities',
@@ -89,6 +112,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 5,
     timing: 'play_rule',
     badgeText: '↔',
+    packs: ['extra_spicy'],
   },
   {
     id: 'gift_pili',
@@ -99,6 +123,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 5,
     timing: 'post_trick',
     badgeText: '↗',
+    packs: ['extra_spicy'],
   },
   {
     id: 'guardians',
@@ -109,6 +134,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 5,
     timing: 'play_rule',
     badgeText: '!',
+    packs: ['extra_spicy'],
   },
   {
     id: 'simultaneous',
@@ -119,6 +145,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 5,
     timing: 'play_rule',
     badgeText: '×',
+    packs: ['base', 'extra_spicy'],
   },
   {
     id: 'adjust_bet',
@@ -129,6 +156,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 5,
     timing: 'post_bet',
     badgeText: '±1',
+    packs: ['extra_spicy'],
   },
   {
     id: 'pass_one',
@@ -140,6 +168,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     hasDirection: true,
     timing: 'post_trick',
     badgeText: '1↺',
+    packs: ['extra_spicy'],
   },
   {
     id: 'pass_hand',
@@ -151,6 +180,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     hasDirection: true,
     timing: 'post_trick',
     badgeText: '⟳',
+    packs: ['extra_spicy'],
   },
   {
     id: 'swap_pilis',
@@ -161,27 +191,30 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 5,
     timing: 'end_round',
     badgeText: '⇄',
+    packs: ['extra_spicy'],
   },
   {
     id: 'visible_cards',
     name: 'Cartes visibles',
-    shortLabel: 'Jeu ouvert',
+    shortLabel: 'Sauf meneur',
     description:
       'Après les paris, chaque joueur joue cartes face visible devant lui, sauf celui ou ceux qui ont le plus de Pilis.',
     defaultCards: 5,
     timing: 'play_rule',
     badgeText: '◎',
+    packs: ['extra_spicy'],
   },
   {
     id: 'front_cards',
     name: 'Sur le front',
-    shortLabel: 'Cartes cachées',
+    shortLabel: '2 ou 3 cartes',
     description:
       'Avant les paris, vous voyez les cartes des autres mais pas les vôtres ! Après les paris, vous reprenez vos cartes normalement.',
     defaultCards: 2,
     cardOptions: [2, 3],
     timing: 'pre_bet',
     badgeText: '2?',
+    packs: ['extra_spicy'],
   },
   {
     id: 'double_pilis',
@@ -192,6 +225,7 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 4,
     timing: 'end_round',
     badgeText: '×2',
+    packs: ['extra_spicy'],
   },
   {
     id: 'saboteurs',
@@ -202,8 +236,141 @@ export const ALL_MISSIONS: MissionDefinition[] = [
     defaultCards: 4,
     timing: 'pre_bet',
     badgeText: '☠',
+    packs: ['extra_spicy'],
+  },
+
+  // === BASE PILI-PILI ===
+  {
+    id: 'base_pass_x',
+    name: 'Passage X cartes',
+    shortLabel: 'Après les paris',
+    description:
+      'Après les paris, chaque joueur donne 1 ou 2 cartes de son choix au voisin à sa gauche ou à sa droite (selon la flèche).',
+    defaultCards: 5,
+    hasDirection: true,
+    timing: 'post_bet',
+    badgeText: 'X↺',
+    packs: ['base'],
+  },
+  {
+    id: 'base_pass_all',
+    name: 'Échange total',
+    shortLabel: 'Toute la main',
+    description:
+      'Après les paris, chaque joueur donne l’intégralité de ses cartes à son voisin (selon le sens de la flèche).',
+    defaultCards: 5,
+    hasDirection: true,
+    timing: 'post_bet',
+    badgeText: '↻',
+    packs: ['base'],
+  },
+  {
+    id: 'base_forbid_bet',
+    name: 'Pari interdit',
+    shortLabel: '0 ou 1 interdit',
+    description:
+      'Interdiction d’annoncer un pari de 0 ou de 1 (selon le chiffre inscrit sur la mission).',
+    defaultCards: 5,
+    timing: 'pre_bet',
+    badgeText: '⊘',
+    packs: ['base'],
+  },
+  {
+    id: 'base_front_card',
+    name: 'Sur le front',
+    shortLabel: 'Cartes cachées',
+    description:
+      'Avant les paris et sans regarder vos cartes, placez-les sur votre front : vous voyez celles des autres, puis reprenez les vôtres après votre pari.',
+    defaultCards: 2,
+    cardOptions: [2, 3],
+    timing: 'pre_bet',
+    badgeText: '14',
+    packs: ['base'],
+  },
+  {
+    id: 'base_draw_one',
+    name: 'Pioche +1',
+    shortLabel: '+1 carte',
+    description:
+      'Après les paris, chaque joueur pioche une carte au hasard et l’ajoute à son jeu.',
+    defaultCards: 4,
+    timing: 'post_bet',
+    badgeText: '+1',
+    packs: ['base'],
+  },
+  {
+    id: 'base_visible_all',
+    name: 'Jeu ouvert',
+    shortLabel: 'Tous visibles',
+    description:
+      'Après les paris, chaque joueur place toutes ses cartes face visible devant lui.',
+    defaultCards: 5,
+    timing: 'play_rule',
+    badgeText: '◉',
+    packs: ['base'],
+  },
+  {
+    id: 'base_blind_bet',
+    name: 'Pari à l’aveugle',
+    shortLabel: 'Sans voir sa main',
+    description:
+      'Chaque joueur annonce son pari avant d’avoir vu ses cartes !',
+    defaultCards: 5,
+    timing: 'pre_bet',
+    badgeText: '🙈',
+    packs: ['base'],
+  },
+  {
+    id: 'base_discard_pilis',
+    name: 'Défausse Pilis',
+    shortLabel: 'Pari réussi −Pilis',
+    description:
+      'Pari réussi ? Le joueur défausse autant de Pilis que la valeur de son pari !',
+    defaultCards: 5,
+    timing: 'end_round',
+    badgeText: '−P',
+    packs: ['base'],
+  },
+  {
+    id: 'base_inverted_values',
+    name: 'Valeurs inversées',
+    shortLabel: 'Experte · 1 > 55',
+    description:
+      'Toutes les valeurs sont inversées : le 55 devient le plus faible et le 1 (ou le Joker à 0) devient le plus fort !',
+    defaultCards: 5,
+    timing: 'play_rule',
+    badgeText: '⇅',
+    packs: ['base'],
+    isExpert: true,
+  },
+  {
+    id: 'base_memory_3s',
+    name: 'Mémoire 3s',
+    shortLabel: 'Experte · Chrono 3s',
+    description:
+      'Les joueurs ont seulement 3 secondes pour regarder leurs cartes avant de parier à l’aveugle !',
+    defaultCards: 5,
+    timing: 'pre_bet',
+    badgeText: '3s',
+    packs: ['base'],
+    isExpert: true,
+  },
+  {
+    id: 'base_first_last_penalty',
+    name: '1er / Dernier pli',
+    shortLabel: 'Experte · +1 Pili',
+    description:
+      'Les joueurs qui remportent le premier et/ou le dernier pli reçoivent 1 Pili en pénalité (cumulable).',
+    defaultCards: 5,
+    timing: 'end_round',
+    badgeText: '#1',
+    packs: ['base'],
+    isExpert: true,
   },
 ];
+
+export const BASE_MISSION_IDS: MissionId[] = ALL_MISSIONS.filter((m) => m.packs.includes('base')).map((m) => m.id);
+export const EXTRA_SPICY_MISSION_IDS: MissionId[] = ALL_MISSIONS.filter((m) => m.packs.includes('extra_spicy')).map((m) => m.id);
 
 export const MISSION_MAP: Record<MissionId, MissionDefinition> = ALL_MISSIONS.reduce(
   (acc, m) => {
@@ -261,7 +428,7 @@ export const AVATAR_COLOR_OPTIONS: AvatarColorOption[] = [
   { hex: '#64748b', label: 'Ardoise' },
 ];
 
-export type GameMode = 'classic' | 'missions';
+export type GameMode = 'classic' | 'missions_base' | 'missions' | 'missions_all';
 
 export interface RoomSettings {
   mode: GameMode;
@@ -367,6 +534,8 @@ export interface RoomStateView {
   trickNumber: number;
   totalTricks: number;
   forbiddenBetForCurrentPlayer: number | null;
+  forbiddenBetValues: number[];
+  invertedValues: boolean;
   totalBetsPlaced: number;
   currentTrick: PlayedCard[];
   lastTrickWinnerId: string | null;
@@ -376,6 +545,8 @@ export interface RoomStateView {
   myId: string;
   myHand: PlayingCard[];
   myHiddenInFrontMode: boolean;
+  myHandHiddenReason: 'front' | 'blind' | 'memory' | null;
+  memoryRevealEndsAt: number | null;
   pendingGiftPiliPlayerId: string | null;
   pendingSwapPilisPlayerId: string | null;
   pendingAdjustBetPlayerIds: string[];

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { CardColor, GamePhase, HatId, PlayedCard, PlayerPublicView } from '../../shared/types';
+import type { ActiveMission, CardColor, GamePhase, HatId, PlayedCard, PlayerPublicView } from '../../shared/types';
 
 export type TableViewMode = 'bar3d' | 'topdown';
 
@@ -14,6 +14,7 @@ interface TavernScene3DProps {
   currentTurnPlayerId: string | null;
   lastTrickWinnerId: string | null;
   trickNumber: number;
+  activeMission: ActiveMission | null;
 }
 
 // Module-level reusable math helpers (zero GC inside animation loop)
@@ -696,6 +697,7 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
   currentTurnPlayerId,
   lastTrickWinnerId,
   trickNumber,
+  activeMission,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({
@@ -707,6 +709,7 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
     currentTurnPlayerId,
     lastTrickWinnerId,
     trickNumber,
+    activeMission,
   });
 
   useEffect(() => {
@@ -719,8 +722,9 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
       currentTurnPlayerId,
       lastTrickWinnerId,
       trickNumber,
+      activeMission,
     };
-  }, [viewMode, opponents, myId, currentTrick, phase, currentTurnPlayerId, lastTrickWinnerId, trickNumber]);
+  }, [viewMode, opponents, myId, currentTrick, phase, currentTurnPlayerId, lastTrickWinnerId, trickNumber, activeMission]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -921,11 +925,100 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
     rumBottle.rotation.y = 0.5;
     scene.add(rumBottle);
 
-    // Dynamic groups for 3D characters & cards laid directly on the felt
+    // Dynamic groups for 3D characters, mission felt FX & cards laid directly on the felt
     const charactersGroup = new THREE.Group();
     scene.add(charactersGroup);
     const cardsGroup = new THREE.Group();
     scene.add(cardsGroup);
+
+    // Subtle diegetic mission animations right on the green baize felt
+    const missionFxGroup = new THREE.Group();
+    missionFxGroup.position.y = 0.041;
+    scene.add(missionFxGroup);
+
+    // 1) Rotating slim curved arrows (pass_one, pass_hand, base_pass_x, base_pass_all)
+    const dirArrowsGroup = new THREE.Group();
+    const arrowMat = new THREE.MeshBasicMaterial({
+      color: 0xf5c419,
+      transparent: true,
+      opacity: 0.52,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const arrowArcGeo = new THREE.RingGeometry(2.02, 2.095, 18, 1, -0.34, 0.58);
+    const arrowHeadShape = new THREE.Shape();
+    arrowHeadShape.moveTo(0, 0.16);
+    arrowHeadShape.lineTo(-0.11, -0.05);
+    arrowHeadShape.lineTo(0.11, -0.05);
+    arrowHeadShape.closePath();
+    const arrowHeadGeo = new THREE.ShapeGeometry(arrowHeadShape);
+    const arrowMeshes: THREE.Group[] = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const seg = new THREE.Group();
+      seg.rotation.y = a;
+      const arc = new THREE.Mesh(arrowArcGeo, arrowMat);
+      arc.rotation.x = -Math.PI / 2;
+      seg.add(arc);
+      const head = new THREE.Mesh(arrowHeadGeo, arrowMat);
+      head.rotation.x = -Math.PI / 2;
+      head.position.set(Math.cos(0.24) * 2.057, 0.001, -Math.sin(0.24) * 2.057);
+      head.rotation.z = 0.24;
+      seg.add(head);
+      dirArrowsGroup.add(seg);
+      arrowMeshes.push(seg);
+    }
+    dirArrowsGroup.visible = false;
+    missionFxGroup.add(dirArrowsGroup);
+
+    // 2) Subtle breathing felt ring (inverted values / double pilis / first-last penalty / simultaneous / escalade / visible)
+    const fxRingGeo = new THREE.RingGeometry(1.94, 2.02, 64);
+    const fxRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const fxRing = new THREE.Mesh(fxRingGeo, fxRingMat);
+    fxRing.rotation.x = -Math.PI / 2;
+    missionFxGroup.add(fxRing);
+
+    const fxRingInnerGeo = new THREE.RingGeometry(1.36, 1.41, 64);
+    const fxRingInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xf5c419,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const fxRingInner = new THREE.Mesh(fxRingInnerGeo, fxRingInnerMat);
+    fxRingInner.rotation.x = -Math.PI / 2;
+    missionFxGroup.add(fxRingInner);
+
+    // 3) Small rising/inward chevrons for Escalade
+    const chevronsGroup = new THREE.Group();
+    const chevronMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const chevGeo = new THREE.ShapeGeometry(arrowHeadShape);
+    const chevrons: THREE.Mesh[] = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const m = new THREE.Mesh(chevGeo, chevronMat);
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = -a - Math.PI / 2;
+      m.scale.setScalar(0.85);
+      m.userData.baseAngle = a;
+      chevronsGroup.add(m);
+      chevrons.push(m);
+    }
+    chevronsGroup.visible = false;
+    missionFxGroup.add(chevronsGroup);
 
     const characterRigs = new Map<string, CharacterRig>();
     let lastOppSignature = '';
@@ -1209,6 +1302,66 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
         }
       }
 
+      // Subtle, tasteful animated Mission indicators directly on the green felt
+      const m = st.activeMission;
+      const showMissionFx = Boolean(m) && st.phase !== 'LOBBY' && st.phase !== 'GAME_OVER';
+      const mId = m?.id;
+      const isPassMission =
+        showMissionFx &&
+        (mId === 'pass_one' || mId === 'pass_hand' || mId === 'base_pass_x' || mId === 'base_pass_all');
+
+      dirArrowsGroup.visible = isPassMission;
+      if (isPassMission && m?.direction) {
+        // Flip chevron orientation cleanly for left vs right
+        const dirSign = m.direction === 'left' ? 1 : -1;
+        dirArrowsGroup.scale.x = dirSign;
+        dirArrowsGroup.rotation.y += dt * 0.42 * dirSign;
+        arrowMat.opacity = 0.36 + Math.sin(t * 2.4) * 0.14;
+      }
+
+      chevronsGroup.visible = showMissionFx && mId === 'escalade';
+      if (chevronsGroup.visible) {
+        chevronMat.opacity = 0.3 + Math.sin(t * 2.8) * 0.14;
+        chevrons.forEach((c, idx) => {
+          const wave = ((t * 0.65 + idx * 0.25) % 1);
+          const r = 2.2 - wave * 0.55;
+          const a = c.userData.baseAngle as number;
+          c.position.set(Math.cos(a) * r, 0.002, Math.sin(a) * r);
+        });
+      }
+
+      let targetOuterOp = 0;
+      let targetInnerOp = 0;
+      if (showMissionFx) {
+        if (mId === 'base_inverted_values') {
+          fxRingMat.color.setHex(0x38bdf8);
+          fxRingInnerMat.color.setHex(0x818cf8);
+          targetOuterOp = 0.24 + Math.sin(t * 1.8) * 0.08;
+          targetInnerOp = 0.16 + Math.cos(t * 1.8) * 0.07;
+          const s = 1 + Math.sin(t * 1.2) * 0.025;
+          fxRing.scale.setScalar(s);
+          fxRingInner.scale.setScalar(2 - s);
+        } else if (mId === 'double_pilis' || mId === 'base_first_last_penalty') {
+          fxRingMat.color.setHex(0xef4444);
+          targetOuterOp = 0.22 + Math.sin(t * 2.6) * 0.1;
+          fxRing.scale.setScalar(1 + Math.sin(t * 2.2) * 0.02);
+        } else if (mId === 'simultaneous') {
+          const p = (t * 0.48) % 1;
+          fxRingMat.color.setHex(0x2dd4bf);
+          fxRing.scale.setScalar(1.16 - p * 0.48);
+          targetOuterOp = Math.sin(p * Math.PI) * 0.34;
+        } else if (mId === 'visible_cards' || mId === 'base_visible_all' || mId === 'base_memory_3s') {
+          fxRingMat.color.setHex(0xf5c419);
+          targetOuterOp = 0.16 + Math.sin(t * 2.1) * 0.06;
+          fxRing.scale.setScalar(1.04);
+        } else {
+          fxRing.scale.setScalar(1);
+          fxRingInner.scale.setScalar(1);
+        }
+      }
+      fxRingMat.opacity = THREE.MathUtils.damp(fxRingMat.opacity, targetOuterOp, 5, dt);
+      fxRingInnerMat.opacity = THREE.MathUtils.damp(fxRingInnerMat.opacity, targetInnerOp, 5, dt);
+
       // Calm, steady automatic breathing camera (never jumps between players!)
       if (st.viewMode === 'bar3d') {
         const swayX = Math.sin(t * 0.2) * 0.34;
@@ -1242,6 +1395,15 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
       clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
       clearTableCards();
+      arrowArcGeo.dispose();
+      arrowHeadGeo.dispose();
+      chevGeo.dispose();
+      fxRingGeo.dispose();
+      fxRingInnerGeo.dispose();
+      arrowMat.dispose();
+      chevronMat.dispose();
+      fxRingMat.dispose();
+      fxRingInnerMat.dispose();
       tableWoodTex.dispose();
       floorWoodTex.dispose();
       feltTex.dispose();

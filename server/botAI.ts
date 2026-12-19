@@ -7,6 +7,8 @@ export interface BotContext {
   cardsDealt: number;
   totalTricks: number;
   forbiddenBet: number | null;
+  forbiddenBets?: number[];
+  invertedValues?: boolean;
   playerCount: number;
   bet: number | null;
   tricksWon: number;
@@ -17,25 +19,28 @@ export interface BotContext {
   otherVisibleCards: PlayingCard[];
 }
 
-function cardStrength(card: PlayingCard): number {
+function cardStrength(card: PlayingCard, inverted = false): number {
   if (card.isJoker) return 0.96;
-  return card.value / 55;
+  return inverted ? (56 - card.value) / 55 : card.value / 55;
 }
 
 export function chooseBotBet(ctx: BotContext): number {
-  const { hand, cardsDealt, forbiddenBet, playerCount, difficulty, otherVisibleCards } = ctx;
+  const { hand, cardsDealt, forbiddenBet, forbiddenBets = [], invertedValues = false, playerCount, difficulty, otherVisibleCards } = ctx;
+  const blocked = new Set<number>(forbiddenBets);
+  if (forbiddenBet !== null) blocked.add(forbiddenBet);
+
   // In front_cards mode, bot doesn't know its own hand — estimate fairly from average / visible others
-  const isFrontBlind = hand.length > 0 && ctx.otherVisibleCards.length > 0 && difficulty === 'clever';
+  const isFrontBlind = hand.length > 0 && otherVisibleCards.length > 0 && difficulty === 'clever';
   let expected = 0;
 
   if (ctx.role === 'normal' && isFrontBlind) {
     const othersAvg =
-      otherVisibleCards.reduce((sum, c) => sum + cardStrength(c), 0) / Math.max(1, otherVisibleCards.length);
+      otherVisibleCards.reduce((sum, c) => sum + cardStrength(c, invertedValues), 0) / Math.max(1, otherVisibleCards.length);
     const baseProb = Math.max(0.08, Math.min(0.65, 1 / playerCount + (0.5 - othersAvg) * 0.45));
     expected = cardsDealt * baseProb;
   } else {
     for (const card of hand) {
-      const s = cardStrength(card);
+      const s = cardStrength(card, invertedValues);
       // Probability this card wins a trick against (playerCount - 1) random cards
       const winProb = card.isJoker ? 0.95 : Math.pow(s, Math.max(1, playerCount - 1));
       expected += winProb;
@@ -48,24 +53,36 @@ export function chooseBotBet(ctx: BotContext): number {
   }
   bet = Math.max(0, Math.min(cardsDealt, bet));
 
-  if (forbiddenBet !== null && bet === forbiddenBet) {
-    if (bet < cardsDealt && (expected >= bet || bet === 0)) {
-      bet += 1;
-    } else if (bet > 0) {
-      bet -= 1;
-    } else {
-      bet = Math.min(cardsDealt, bet + 1);
+  if (blocked.has(bet)) {
+    // Pick the nearest allowed bet in [0..cardsDealt]
+    for (let offset = 1; offset <= cardsDealt + 1; offset++) {
+      const up = bet + offset;
+      const down = bet - offset;
+      if (up <= cardsDealt && !blocked.has(up)) {
+        bet = up;
+        break;
+      }
+      if (down >= 0 && !blocked.has(down)) {
+        bet = down;
+        break;
+      }
     }
   }
   return bet;
 }
 
 export function chooseBotPlay(ctx: BotContext): { cardId: string; jokerValue?: number } {
-  const { playableCards, bet, tricksWon, highestInTrick, difficulty, role, isLastTrick } = ctx;
+  const { playableCards, bet, tricksWon, highestInTrick, invertedValues = false, difficulty, role, isLastTrick } = ctx;
   if (playableCards.length === 0) {
     throw new Error('Bot has no playable cards');
   }
-  const sortedAsc = [...playableCards].sort((a, b) => (a.isJoker ? 56 : a.value) - (b.isJoker ? 56 : b.value));
+
+  // Sort weakest -> strongest (in invertedValues mode, 55 is weakest and 1 is strongest, Joker can always win/lose)
+  const sortKey = (c: PlayingCard) => {
+    if (c.isJoker) return 56;
+    return invertedValues ? 56 - c.value : c.value;
+  };
+  const sortedAsc = [...playableCards].sort((a, b) => sortKey(a) - sortKey(b));
 
   const needMoreTricks = role === 'saboteur' ? true : bet !== null && tricksWon < bet;
   const wantToLose = role !== 'saboteur' && bet !== null && tricksWon >= bet;
@@ -82,33 +99,34 @@ export function chooseBotPlay(ctx: BotContext): { cardId: string; jokerValue?: n
     }
   } else {
     // Clever play
+    const trickRef = highestInTrick;
+    const beatsTrick = (c: PlayingCard): boolean => {
+      if (c.isJoker) return true;
+      if (trickRef === null) return true;
+      return invertedValues ? c.value < trickRef : c.value > trickRef;
+    };
+
     if (role === 'saboteur') {
-      // Disrupt aggressively with highest or mid cards
       chosen = sortedAsc[sortedAsc.length - 1];
     } else if (wantToLose) {
-      // Play highest card that still loses to highestInTrick, otherwise lowest card
-      if (highestInTrick !== null) {
-        const losingCards = sortedAsc.filter((c) => !c.isJoker && c.value < highestInTrick);
+      if (trickRef !== null) {
+        const losingCards = sortedAsc.filter((c) => !c.isJoker && !beatsTrick(c));
         chosen = losingCards.length > 0 ? losingCards[losingCards.length - 1] : sortedAsc[0];
       } else {
         chosen = sortedAsc[0];
       }
     } else {
-      // Need more tricks
-      if (highestInTrick !== null) {
-        const winningCards = sortedAsc.filter((c) => c.isJoker || c.value > highestInTrick);
+      if (trickRef !== null) {
+        const winningCards = sortedAsc.filter((c) => beatsTrick(c));
         if (winningCards.length > 0) {
-          // Win as cheaply as possible (or Joker if last trick / desperate)
           chosen = winningCards[0];
           if (chosen.isJoker && winningCards.length > 1 && !isLastTrick) {
             chosen = winningCards[1];
           }
         } else {
-          // Cannot win — dump lowest card
           chosen = sortedAsc[0];
         }
       } else {
-        // Leading the trick: play strongest card when needing tricks
         const nonJoker = sortedAsc.filter((c) => !c.isJoker);
         chosen = nonJoker.length > 0 ? nonJoker[nonJoker.length - 1] : sortedAsc[0];
       }
@@ -117,12 +135,14 @@ export function chooseBotPlay(ctx: BotContext): { cardId: string; jokerValue?: n
 
   let jokerValue: number | undefined;
   if (chosen.isJoker) {
-    if (wantToLose) {
-      jokerValue = 0;
-    } else if (needMoreTricks) {
-      jokerValue = 56;
+    if (invertedValues) {
+      if (wantToLose) jokerValue = 56;
+      else if (needMoreTricks) jokerValue = 0;
+      else jokerValue = highestInTrick !== null ? Math.min(56, highestInTrick + 1) : 28;
     } else {
-      jokerValue = highestInTrick !== null ? Math.max(0, highestInTrick - 1) : 28;
+      if (wantToLose) jokerValue = 0;
+      else if (needMoreTricks) jokerValue = 56;
+      else jokerValue = highestInTrick !== null ? Math.max(0, highestInTrick - 1) : 28;
     }
   }
 

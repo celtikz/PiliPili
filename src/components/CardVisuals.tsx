@@ -348,6 +348,105 @@ export const MissionIconSvg: React.FC<{ id: MissionId; className?: string }> = (
           <path d="M14 27h12v3H14z" fill="#fbf6ec" stroke="#1c100c" strokeWidth="1.4" />
         </svg>
       );
+    case 'base_pass_x':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <circle cx="20" cy="20" r="12" fill="none" stroke="#1c100c" strokeWidth="2.5" strokeDasharray="10 6" />
+          <rect x="15" y="4" width="10" height="10" rx="1.5" fill="#fbf6ec" stroke="#1c100c" strokeWidth="1.5" />
+          <rect x="15" y="26" width="10" height="10" rx="1.5" fill="#fbf6ec" stroke="#1c100c" strokeWidth="1.5" />
+          <text x="20" y="12.5" textAnchor="middle" fill="#1c100c" fontSize="8" fontWeight="900">X</text>
+          <text x="20" y="34.5" textAnchor="middle" fill="#1c100c" fontSize="8" fontWeight="900">X</text>
+        </svg>
+      );
+    case 'base_pass_all':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <circle cx="20" cy="20" r="12" fill="none" stroke="#1c100c" strokeWidth="2.6" strokeDasharray="12 6" />
+          <rect x="13" y="4" width="14" height="9" rx="1.5" fill="#188a65" stroke="#1c100c" strokeWidth="1.5" />
+          <rect x="13" y="27" width="14" height="9" rx="1.5" fill="#228bc4" stroke="#1c100c" strokeWidth="1.5" />
+        </svg>
+      );
+    case 'base_forbid_bet':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <path d="M8 10h24a4 4 0 0 1 4 4v11a4 4 0 0 1-4 4H17l-7 5v-5H8a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z" fill="#fbf6ec" stroke="#1c100c" strokeWidth="2" />
+          <circle cx="20" cy="19.5" r="7.5" fill="none" stroke="#dc2626" strokeWidth="2.8" />
+          <path d="M15 24.5l10-10" stroke="#dc2626" strokeWidth="2.8" />
+        </svg>
+      );
+    case 'base_front_card':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <rect x="12" y="15" width="16" height="21" rx="3" fill="#2c1d1a" stroke="#1c100c" strokeWidth="2" />
+          <rect x="14" y="4" width="12" height="12" rx="2" fill="#188a65" stroke="#1c100c" strokeWidth="1.8" />
+          <text x="20" y="13" textAnchor="middle" fill="#fbf6ec" fontSize="8.5" fontWeight="900">14</text>
+          <circle cx="17" cy="23" r="1.8" fill="#fbf6ec" />
+          <circle cx="23" cy="23" r="1.8" fill="#fbf6ec" />
+        </svg>
+      );
+    case 'base_draw_one':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <rect x="10" y="6" width="20" height="28" rx="3" fill="#1c100c" />
+          <text x="20" y="26" textAnchor="middle" fill="#fbf6ec" fontSize="17" fontWeight="800" fontFamily="sans-serif">+1</text>
+        </svg>
+      );
+    case 'base_visible_all':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <rect x="6" y="7" width="9" height="14" rx="1.5" fill="#dca01d" stroke="#1c100c" strokeWidth="1.5" />
+          <rect x="15.5" y="5" width="9" height="16" rx="1.5" fill="#dc2626" stroke="#1c100c" strokeWidth="1.5" />
+          <rect x="25" y="7" width="9" height="14" rx="1.5" fill="#188a65" stroke="#1c100c" strokeWidth="1.5" />
+          <path d="M6 29c4-6 24-6 28 0-4 6-24 6-28 0z" fill="#fbf6ec" stroke="#1c100c" strokeWidth="2" />
+          <circle cx="20" cy="29" r="3.6" fill="#1c100c" />
+        </svg>
+      );
+    case 'base_blind_bet':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <rect x="9" y="6" width="22" height="18" rx="2.5" fill="#2c1d1a" stroke="#1c100c" strokeWidth="1.8" />
+          <circle cx="20" cy="15" r="5" fill="#fbf6ec" />
+          <path d="M16 19l8-8" stroke="#dc2626" strokeWidth="2.5" />
+          <path d="M11 27h18a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3H16l-5 3v-3a3 3 0 0 1-3-3v-3a3 3 0 0 1 3-3z" fill="#fbf6ec" stroke="#1c100c" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'base_discard_pilis':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <circle cx="20" cy="12" r="7" fill="#188a65" stroke="#1c100c" strokeWidth="1.8" />
+          <path d="M16.5 12l2.3 2.3 4.7-4.8" fill="none" stroke="#fbf6ec" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="13" y="22" width="14" height="14" rx="2" fill="#2c1d1a" stroke="#1c100c" strokeWidth="1.6" />
+          <text x="20" y="33" textAnchor="middle" fill="#fca5a5" fontSize="11" fontWeight="900">−1</text>
+        </svg>
+      );
+    case 'base_inverted_values':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <rect x="12" y="4" width="16" height="14" rx="2" fill="#228bc4" stroke="#1c100c" strokeWidth="1.6" />
+          <text x="20" y="14.5" textAnchor="middle" fill="#fbf6ec" fontSize="10" fontWeight="900">1</text>
+          <rect x="12" y="22" width="16" height="14" rx="2" fill="#dc2626" stroke="#1c100c" strokeWidth="1.6" />
+          <text x="20" y="32.5" textAnchor="middle" fill="#fbf6ec" fontSize="9.5" fontWeight="900">55</text>
+          <path d="M7 10v18m0 0l-2.5-3m2.5 3l2.5-3M33 30V12m0 0l-2.5 3m2.5-3l2.5 3" stroke="#1c100c" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+        </svg>
+      );
+    case 'base_memory_3s':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <rect x="5" y="10" width="9" height="18" rx="1.5" fill="#dc2626" stroke="#1c100c" strokeWidth="1.5" />
+          <rect x="15.5" y="8" width="9" height="20" rx="1.5" fill="#dca01d" stroke="#1c100c" strokeWidth="1.5" />
+          <rect x="26" y="10" width="9" height="18" rx="1.5" fill="#188a65" stroke="#1c100c" strokeWidth="1.5" />
+          <circle cx="29" cy="29" r="8" fill="#fbf6ec" stroke="#dc2626" strokeWidth="2.2" />
+          <text x="29" y="32.5" textAnchor="middle" fill="#dc2626" fontSize="9" fontWeight="900">3s</text>
+        </svg>
+      );
+    case 'base_first_last_penalty':
+      return (
+        <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+          <rect x="6" y="5" width="28" height="16" rx="2.5" fill="#fbf6ec" stroke="#1c100c" strokeWidth="1.8" />
+          <text x="20" y="16.5" textAnchor="middle" fill="#dc2626" fontSize="11" fontWeight="900">#1 · #N</text>
+          <path d="M27 24c-5-2-9 2-12 7-2 2-4 4-4 5 5 1 13-2 17-7 2-3 2-5-1-5z" fill="#dc2626" stroke="#1c100c" strokeWidth="1.5" />
+        </svg>
+      );
   }
 };
 
@@ -357,25 +456,41 @@ export const MissionCardView: React.FC<{
   onClick?: () => void;
 }> = ({ mission, compact = false, onClick }) => {
   const def = MISSION_MAP[mission.id];
+  const isExpert = Boolean(def.isExpert);
   const dirLabel = mission.direction
     ? mission.direction === 'left'
       ? '← Gauche'
       : 'Droite →'
     : null;
+  const extraLabel =
+    mission.id === 'base_forbid_bet' && mission.forbiddenBetValue !== undefined
+      ? `Interdit : ${mission.forbiddenBetValue}`
+      : mission.id === 'base_pass_x' && mission.passCount !== undefined
+        ? `${mission.passCount} carte${mission.passCount > 1 ? 's' : ''}`
+        : null;
 
   if (compact) {
     return (
       <button
         type="button"
         onClick={onClick}
-        className="flex items-center gap-2.5 bg-[#f5c419] text-[#1c100c] border-2 border-[#1c100c] rounded-lg px-2.5 py-1 shadow-[0_3px_0_#1c100c] hover:brightness-105 transition-transform active:translate-y-px cursor-pointer whitespace-nowrap shrink-0"
+        className={`flex items-center gap-2.5 text-[#1c100c] border-2 rounded-lg px-2.5 py-1 shadow-[0_3px_0_#1c100c] hover:brightness-105 transition-transform active:translate-y-px cursor-pointer whitespace-nowrap shrink-0 ${
+          isExpert ? 'bg-[#fecaca] border-[#dc2626]' : 'bg-[#f5c419] border-[#1c100c]'
+        }`}
       >
-        <div className="relative flex items-center justify-center w-7 h-7 bg-[#fde047] rounded border border-[#1c100c]/30 shrink-0">
+        <div
+          className={`relative flex items-center justify-center w-7 h-7 rounded border border-[#1c100c]/30 shrink-0 ${
+            isExpert ? 'bg-[#fee2e2]' : 'bg-[#fde047]'
+          }`}
+        >
           <MissionIconSvg id={mission.id} className="w-6 h-6" />
         </div>
         <span className="font-display font-bold text-sm leading-none">{def.name}</span>
         {dirLabel && (
           <span className="font-mono text-[11px] font-bold opacity-80">{dirLabel}</span>
+        )}
+        {extraLabel && (
+          <span className="font-mono text-[11px] font-bold text-[#991b1b]">{extraLabel}</span>
         )}
         <span className="font-mono tabular-nums text-xs font-bold bg-[#1c100c] text-[#f5c419] rounded px-1.5 py-0.5 leading-none">
           {mission.cardsToDeal}
@@ -385,20 +500,37 @@ export const MissionCardView: React.FC<{
   }
 
   return (
-    <div className="relative w-[220px] bg-[#f5c419] text-[#1c100c] border-[3px] border-[#1c100c] rounded-2xl p-4 shadow-[0_12px_28px_rgba(0,0,0,0.55)] flex flex-col items-center text-center gap-3">
-      <div className="w-24 h-24 rounded-xl bg-[#fde047] border-2 border-[#1c100c]/20 flex items-center justify-center">
+    <div
+      className={`relative w-[228px] text-[#1c100c] border-[3px] rounded-2xl p-4 shadow-[0_12px_28px_rgba(0,0,0,0.55)] flex flex-col items-center text-center gap-3 ${
+        isExpert ? 'bg-[#fef2f2] border-[#dc2626]' : 'bg-[#f5c419] border-[#1c100c]'
+      }`}
+    >
+      {isExpert && (
+        <span className="absolute -top-2.5 right-3 bg-[#dc2626] text-[#fbf6ec] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-[#1c100c]">
+          Experte
+        </span>
+      )}
+      <div
+        className={`w-24 h-24 rounded-xl border-2 border-[#1c100c]/20 flex items-center justify-center ${
+          isExpert ? 'bg-[#fee2e2]' : 'bg-[#fde047]'
+        }`}
+      >
         <MissionIconSvg id={mission.id} className="w-20 h-20" />
       </div>
       <div className="space-y-1">
         <h3 className="font-display font-extrabold text-xl leading-tight">{def.name}</h3>
-        {dirLabel && (
-          <p className="font-mono text-xs font-bold text-[#7c2d12]">{dirLabel}</p>
+        {(dirLabel || extraLabel) && (
+          <p className="font-mono text-xs font-bold text-[#991b1b]">
+            {[dirLabel, extraLabel].filter(Boolean).join(' · ')}
+          </p>
         )}
         <p className="text-xs leading-snug font-medium text-[#2c1d1a]/90">{def.description}</p>
       </div>
       {/* Bottom-left card count badge faithful to official Mission cards */}
       <div
-        className="absolute -bottom-3 -left-3 w-11 h-12 rounded-lg bg-[#1c100c] text-[#fbf6ec] border-2 border-[#fbf6ec] flex items-center justify-center shadow-lg font-display font-extrabold text-xl tabular-nums"
+        className={`absolute -bottom-3 -left-3 w-11 h-12 rounded-lg text-[#fbf6ec] border-2 border-[#fbf6ec] flex items-center justify-center shadow-lg font-display font-extrabold text-xl tabular-nums ${
+          isExpert ? 'bg-[#dc2626]' : 'bg-[#1c100c]'
+        }`}
         title="Nombre de cartes distribuées"
       >
         {mission.cardsToDeal}
