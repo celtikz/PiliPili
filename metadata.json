@@ -1,0 +1,6 @@
+{
+  "name": "Pili-Pili",
+  "description": "Jeu de cartes multijoueur en ligne Pili-Pili avec lobby, bots IA, table tiki chaleureuse, score en direct et les 15 cartes Mission officielles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

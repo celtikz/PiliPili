@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-tiki-dark: #1c100c;
+  --color-tiki-wood: #2b1914;
+  --color-tiki-panel: #36211a;
+  --color-tiki-border: rgba(245, 214, 165, 0.16);
+  --color-parchment: #fbf6ec;
+  --color-parchment-muted: #d8c8b0;
+  --color-pili-red: #dc2626;
+  --color-pili-orange: #ea580c;
+  --color-mission-yellow: #f5c419;
+  --color-card-green: #188a65;
+  --color-card-amber: #dca01d;
+  --color-card-blue: #228bc4;
+  --color-card-brown: #2a1d1b;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background-color: #1c100c;
+    color: #fbf6ec;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile card animations (compositor-only) */
+@keyframes card-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes trick-win {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shake-soft {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+.animate-card-pop {
+  animation: card-pop 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-trick-win {
+  animation: trick-win 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-up {
+  animation: fade-up 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-shake-soft {
+  animation: shake-soft 280ms ease-in-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-card-pop,
+  .animate-trick-win,
+  .animate-fade-up,
+  .animate-shake-soft {
+    animation: none;
+  }
+}
+
+/* Crisp custom scrollbars for dark wood surfaces */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(28, 16, 12, 0.4);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(245, 214, 165, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 214, 165, 0.45);
+}
+
+/* Outlined number style faithful to physical Pili-Pili cards */
+.pili-card-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: #fbf6ec;
+  text-shadow:
+    -2px -2px 0 #1c100c,
+     2px -2px 0 #1c100c,
+    -2px  2px 0 #1c100c,
+     2px  2px 0 #1c100c,
+     0px  4px 0 rgba(28, 16, 12, 0.85);
+}
+
+.pili-card-num-sm {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: #fbf6ec;
+  text-shadow:
+    -1px -1px 0 #1c100c,
+     1px -1px 0 #1c100c,
+    -1px  1px 0 #1c100c,
+     1px  1px 0 #1c100c;
+}
