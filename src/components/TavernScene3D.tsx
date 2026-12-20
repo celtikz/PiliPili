@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { ActiveMission, CardColor, GamePhase, HatId, PlayedCard, PlayerPublicView } from '../../shared/types';
+import { CARD_BACK_MAP, FELT_THEME_MAP, type CardBackId, type FeltThemeId } from '../lib/profile';
 
 export type TableViewMode = 'bar3d' | 'topdown';
 
@@ -15,6 +16,8 @@ interface TavernScene3DProps {
   lastTrickWinnerId: string | null;
   trickNumber: number;
   activeMission: ActiveMission | null;
+  feltTheme?: FeltThemeId;
+  cardBack?: CardBackId;
 }
 
 // Module-level reusable math helpers (zero GC inside animation loop)
@@ -87,16 +90,17 @@ function makeWoodTexture(baseHex: string, grainHex: string, planks = 6, maxAniso
   return tex;
 }
 
-function makeFeltTexture(maxAniso = 4): THREE.CanvasTexture {
+function makeFeltTexture(feltTheme: FeltThemeId = 'emerald', maxAniso = 4): THREE.CanvasTexture {
+  const theme = FELT_THEME_MAP[feltTheme] ?? FELT_THEME_MAP.emerald;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createRadialGradient(256, 256, 20, 256, 256, 260);
-  grad.addColorStop(0, '#216648');
-  grad.addColorStop(0.75, '#13422c');
-  grad.addColorStop(1, '#0b2619');
+  grad.addColorStop(0, theme.centerHex);
+  grad.addColorStop(0.75, theme.midHex);
+  grad.addColorStop(1, theme.edgeHex);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
 
@@ -105,13 +109,14 @@ function makeFeltTexture(maxAniso = 4): THREE.CanvasTexture {
     ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
   }
 
-  ctx.strokeStyle = 'rgba(220, 174, 78, 0.36)';
+  ctx.strokeStyle = theme.ringHex;
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.arc(256, 256, 212, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(220, 174, 78, 0.2)';
+  ctx.strokeStyle = theme.ringHex;
+  ctx.globalAlpha = 0.55;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(256, 256, 138, 0, Math.PI * 2);
@@ -124,6 +129,7 @@ function makeFeltTexture(maxAniso = 4): THREE.CanvasTexture {
     ctx.lineTo(256 + Math.cos(a) * 212, 256 + Math.sin(a) * 212);
     ctx.stroke();
   }
+  ctx.globalAlpha = 1;
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -131,42 +137,75 @@ function makeFeltTexture(maxAniso = 4): THREE.CanvasTexture {
   return tex;
 }
 
-function makeCardBackTexture(maxAniso = 4): THREE.CanvasTexture {
+function makeCardBackTexture(cardBack: CardBackId = 'classic', maxAniso = 4): THREE.CanvasTexture {
+  const theme = CARD_BACK_MAP[cardBack] ?? CARD_BACK_MAP.classic;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 384;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#1b110d';
+  ctx.fillStyle = theme.bgHex;
   ctx.fillRect(0, 0, 256, 384);
 
-  ctx.strokeStyle = '#c89b4b';
+  ctx.strokeStyle = theme.borderHex;
   ctx.lineWidth = 10;
   ctx.strokeRect(14, 14, 228, 356);
 
-  ctx.strokeStyle = 'rgba(200,155,75,0.45)';
+  ctx.strokeStyle = theme.borderHex;
+  ctx.globalAlpha = 0.45;
   ctx.lineWidth = 3;
   ctx.strokeRect(28, 28, 200, 328);
+  ctx.globalAlpha = 1;
 
-  // Tribal diamond pattern
-  ctx.beginPath();
-  ctx.moveTo(128, 66);
-  ctx.lineTo(202, 192);
-  ctx.lineTo(128, 318);
-  ctx.lineTo(54, 192);
-  ctx.closePath();
-  ctx.strokeStyle = '#c89b4b';
-  ctx.lineWidth = 6;
-  ctx.stroke();
+  if (cardBack === 'wave') {
+    for (const wy of [120, 192, 264]) {
+      ctx.strokeStyle = wy === 192 ? theme.accentHex : theme.borderHex;
+      ctx.lineWidth = wy === 192 ? 12 : 7;
+      ctx.beginPath();
+      ctx.moveTo(34, wy);
+      ctx.quadraticCurveTo(80, wy - 32, 128, wy);
+      ctx.quadraticCurveTo(176, wy + 32, 222, wy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = theme.bgHex;
+    ctx.strokeStyle = theme.badgeHex;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(128, 192, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = theme.badgeHex;
+    ctx.beginPath();
+    ctx.arc(128, 192, 10, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Tribal diamond motif
+    ctx.beginPath();
+    ctx.moveTo(128, 66);
+    ctx.lineTo(202, 192);
+    ctx.lineTo(128, 318);
+    ctx.lineTo(54, 192);
+    ctx.closePath();
+    ctx.strokeStyle = theme.borderHex;
+    ctx.lineWidth = 6;
+    ctx.stroke();
 
-  ctx.fillStyle = '#dc2626';
-  ctx.beginPath();
-  ctx.arc(128, 192, 24, 0, Math.PI * 2);
-  ctx.fill();
+    if (cardBack === 'chili' || cardBack === 'gold') {
+      ctx.fillStyle = theme.accentHex;
+      ctx.globalAlpha = 0.72;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
 
-  ctx.fillStyle = '#f5c419';
-  ctx.beginPath();
-  ctx.arc(128, 192, 10, 0, Math.PI * 2);
-  ctx.fill();
+    ctx.fillStyle = theme.accentHex;
+    ctx.beginPath();
+    ctx.arc(128, 192, 24, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = theme.badgeHex;
+    ctx.beginPath();
+    ctx.arc(128, 192, 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -552,6 +591,90 @@ export function buildHat3D(hat: HatId, uniMat: THREE.MeshStandardMaterial): THRE
       g.add(ribbon);
       break;
     }
+    case 'pirate': {
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), darkMat);
+      crown.position.y = -0.14;
+      g.add(crown);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.58, 0.055, 3), darkMat);
+      brim.position.y = -0.04;
+      brim.rotation.y = Math.PI / 6;
+      g.add(brim);
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.026, 6, 3), goldMat);
+      trim.rotation.x = Math.PI / 2;
+      trim.rotation.z = Math.PI / 6;
+      trim.position.y = 0.01;
+      g.add(trim);
+      const frontBadge = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), whiteMat);
+      frontBadge.position.set(0, 0.06, 0.34);
+      g.add(frontBadge);
+      break;
+    }
+    case 'viking': {
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.34, metalness: 0.72 });
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0xefe6d3, roughness: 0.65 });
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.39, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), steelMat);
+      dome.position.y = -0.13;
+      g.add(dome);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.05, 8, 22), darkMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = -0.1;
+      g.add(band);
+      for (const side of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.46, 10), hornMat);
+        horn.position.set(side * 0.44, 0.14, 0.02);
+        horn.rotation.z = -side * 0.85;
+        horn.rotation.x = 0.22;
+        g.add(horn);
+      }
+      break;
+    }
+    case 'wizard': {
+      const purpleMat = new THREE.MeshStandardMaterial({ color: 0x5b21b6, roughness: 0.72 });
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.66, 0.045, 22), purpleMat);
+      brim.position.y = -0.02;
+      g.add(brim);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.34, 0.08, 20), goldMat);
+      band.position.y = 0.03;
+      g.add(band);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.88, 18), purpleMat);
+      cone.position.set(-0.04, 0.44, -0.04);
+      cone.rotation.z = 0.14;
+      cone.rotation.x = -0.1;
+      g.add(cone);
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.065), goldMat);
+      star.position.set(0.09, 0.42, 0.18);
+      g.add(star);
+      break;
+    }
+    case 'halo': {
+      const haloMat = new THREE.MeshStandardMaterial({
+        color: 0xfde047,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.9,
+        roughness: 0.22,
+        metalness: 0.55,
+      });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.045, 12, 32), haloMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.36;
+      g.add(ring);
+      break;
+    }
+    case 'chef': {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.33, 0.26, 20), whiteMat);
+      band.position.y = 0.08;
+      g.add(band);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), whiteMat);
+        puff.position.set(Math.cos(a) * 0.16, 0.3, Math.sin(a) * 0.16);
+        g.add(puff);
+      }
+      const centerPuff = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 10), whiteMat);
+      centerPuff.position.y = 0.36;
+      g.add(centerPuff);
+      break;
+    }
   }
   return g;
 }
@@ -698,6 +821,8 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
   lastTrickWinnerId,
   trickNumber,
   activeMission,
+  feltTheme = 'emerald',
+  cardBack = 'classic',
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({
@@ -710,6 +835,8 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
     lastTrickWinnerId,
     trickNumber,
     activeMission,
+    feltTheme,
+    cardBack,
   });
 
   useEffect(() => {
@@ -723,8 +850,10 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
       lastTrickWinnerId,
       trickNumber,
       activeMission,
+      feltTheme,
+      cardBack,
     };
-  }, [viewMode, opponents, myId, currentTrick, phase, currentTurnPlayerId, lastTrickWinnerId, trickNumber, activeMission]);
+  }, [viewMode, opponents, myId, currentTrick, phase, currentTurnPlayerId, lastTrickWinnerId, trickNumber, activeMission, feltTheme, cardBack]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -767,8 +896,10 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
     const tableWoodTex = makeWoodTexture('#3a2013', '#160b05', 8, maxAniso);
     const floorWoodTex = makeWoodTexture('#1f120b', '#0d0704', 10, maxAniso);
     floorWoodTex.repeat.set(4, 4);
-    const feltTex = makeFeltTexture(maxAniso);
-    const cardBackTex = makeCardBackTexture(maxAniso);
+    let appliedFeltTheme: FeltThemeId = stateRef.current.feltTheme;
+    let appliedCardBack: CardBackId = stateRef.current.cardBack;
+    let feltTex = makeFeltTexture(appliedFeltTheme, maxAniso);
+    let cardBackTex = makeCardBackTexture(appliedCardBack, maxAniso);
 
     const oakMat = new THREE.MeshStandardMaterial({ map: tableWoodTex, roughness: 0.56, metalness: 0.05 });
     const darkOakMat = new THREE.MeshStandardMaterial({ color: 0x24130b, roughness: 0.72, metalness: 0.04 });
@@ -1143,7 +1274,7 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
         }
 
         const faceTex = isHidden
-          ? makeCardBackTexture(maxAniso)
+          ? makeCardBackTexture(stateRef.current.cardBack, maxAniso)
           : makeCardFaceTexture(pc.card.color, label, pc.card.isJoker, maxAniso);
         const topMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.48, metalness: 0.04 });
 
@@ -1239,6 +1370,23 @@ export const TavernScene3D: React.FC<TavernScene3DProps> = ({
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.getElapsedTime();
       const st = stateRef.current;
+
+      if (st.feltTheme !== appliedFeltTheme) {
+        appliedFeltTheme = st.feltTheme;
+        const old = feltTex;
+        feltTex = makeFeltTexture(appliedFeltTheme, maxAniso);
+        feltMat.map = feltTex;
+        feltMat.needsUpdate = true;
+        old.dispose();
+      }
+      if (st.cardBack !== appliedCardBack) {
+        appliedCardBack = st.cardBack;
+        const old = cardBackTex;
+        cardBackTex = makeCardBackTexture(appliedCardBack, maxAniso);
+        cardBackMat.map = cardBackTex;
+        cardBackMat.needsUpdate = true;
+        old.dispose();
+      }
 
       syncCharacters();
       syncTrickCards();

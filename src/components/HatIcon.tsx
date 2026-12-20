@@ -75,5 +75,50 @@ export const HatIcon: React.FC<{ hat: HatId; color?: string; className?: string 
           <rect x="9.5" y="16" width="13" height="2.8" fill="#dc2626" />
         </svg>
       );
+    case 'pirate':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+          <path d="M3 19c3-8 7-11 13-11s10 3 13 11c-5 3-21 3-26 0z" fill="#1e1a18" stroke="#c89b4b" strokeWidth="1.6" strokeLinejoin="round" />
+          <circle cx="16" cy="14" r="2.6" fill="#fbf6ec" />
+          <path d="M12.5 17.5l7-3.5M12.5 14l7 3.5" stroke="#fbf6ec" strokeWidth="1.3" strokeLinecap="round" />
+        </svg>
+      );
+    case 'viking':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+          <path d="M9 15C4 14 3 9 5 5c1 4 3 6 6 7" fill="#efe6d3" stroke="#1c100c" strokeWidth="1.3" strokeLinejoin="round" />
+          <path d="M23 15c5-1 6-6 4-10-1 4-3 6-6 7" fill="#efe6d3" stroke="#1c100c" strokeWidth="1.3" strokeLinejoin="round" />
+          <path d="M8 21a8 8 0 0 1 16 0v2H8v-2z" fill="#94a3b8" stroke="#1c100c" strokeWidth="1.6" />
+          <rect x="14.5" y="13" width="3" height="10" fill="#64748b" />
+          <rect x="7.5" y="19.5" width="17" height="3.2" rx="1" fill="#475569" stroke="#1c100c" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'wizard':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+          <ellipse cx="16" cy="22" rx="12" ry="3.2" fill="#4c1d95" stroke="#1c100c" strokeWidth="1.5" />
+          <path d="M9 21.5L17 4l6 17.5H9z" fill="#6d28d9" stroke="#1c100c" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M10 19h12l.7 2.2H9.3L10 19z" fill="#f5c419" />
+          <circle cx="16" cy="14" r="1.4" fill="#fef08a" />
+          <circle cx="19" cy="11" r="1" fill="#fef08a" />
+        </svg>
+      );
+    case 'halo':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+          <ellipse cx="16" cy="16" rx="11" ry="4.5" fill="none" stroke="#f5c419" strokeWidth="3.8" />
+          <ellipse cx="16" cy="16" rx="11" ry="4.5" fill="none" stroke="#fef08a" strokeWidth="1.4" />
+        </svg>
+      );
+    case 'chef':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+          <path d="M9 17c-3 0-4.5-2.5-3.5-5s3.5-3.5 5.5-2c1-3.5 8-3.5 9.5 0 2-1.5 5-0.5 5.5 2s-.5 5-3.5 5H9z" fill="#fbf6ec" stroke="#1c100c" strokeWidth="1.5" strokeLinejoin="round" />
+          <rect x="9" y="16.5" width="14" height="7" rx="1.5" fill="#fbf6ec" stroke="#1c100c" strokeWidth="1.5" />
+          <line x1="12.5" y1="18" x2="12.5" y2="22" stroke="#d8c8b0" strokeWidth="1.2" />
+          <line x1="16" y1="18" x2="16" y2="22" stroke="#d8c8b0" strokeWidth="1.2" />
+          <line x1="19.5" y1="18" x2="19.5" y2="22" stroke="#d8c8b0" strokeWidth="1.2" />
+        </svg>
+      );
   }
 };

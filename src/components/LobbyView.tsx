@@ -5,11 +5,15 @@ import {
   Check,
   Copy,
   Crown,
+  Flame,
+  Lock,
   LogOut,
   Play,
   RotateCw,
   Share2,
+  Target,
   Trash2,
+  Trophy,
 } from 'lucide-react';
 import {
   ALL_MISSIONS,
@@ -23,12 +27,30 @@ import {
   type RoomSettings,
   type RoomStateView,
 } from '../../shared/types';
-import { ChiliIcon, MissionIconSvg, TABLE_BG_IMG } from './CardVisuals';
+import {
+  CARD_BACK_THEMES,
+  FELT_THEMES,
+  HAT_UNLOCK_RULES,
+  isHatUnlocked,
+  type CardBackId,
+  type FeltThemeId,
+  type PlayerProfile,
+} from '../lib/profile';
+import { CardBackView, ChiliIcon, MissionIconSvg, TABLE_BG_IMG } from './CardVisuals';
 import { CharacterPreview3D } from './CharacterPreview3D';
 import { HatIcon } from './HatIcon';
+import { DiscordLoginButton } from './DiscordLoginButton';
+import type { DiscordUser } from '../lib/discordAuth';
+
+type CustomTab = 'color' | 'hat' | 'felt' | 'card';
 
 interface LobbyViewProps {
   state: RoomStateView;
+  profile: PlayerProfile;
+  discordUser: DiscordUser | null;
+  onRefreshDiscord: () => void;
+  onSelectFeltTheme: (feltTheme: FeltThemeId) => void;
+  onSelectCardBack: (cardBack: CardBackId) => void;
   onUpdateSettings: (settings: Partial<RoomSettings>) => void;
   onUpdateHat: (hat: HatId) => void;
   onUpdateColor: (color: string) => void;
@@ -41,6 +63,11 @@ interface LobbyViewProps {
 
 export const LobbyView: React.FC<LobbyViewProps> = ({
   state,
+  profile,
+  discordUser,
+  onRefreshDiscord,
+  onSelectFeltTheme,
+  onSelectCardBack,
   onUpdateSettings,
   onUpdateHat,
   onUpdateColor,
@@ -52,6 +79,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 }) => {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [customTab, setCustomTab] = useState<CustomTab>('hat');
   const me = state.players.find((p) => p.id === state.myId);
   const isHost = Boolean(me?.isHost);
   const canStart = state.players.length >= 2;
@@ -290,11 +318,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         {/* Right column: 3D Character Customizer + Game Settings & 15 Missions selector */}
         <div className="space-y-6">
           {me && (
-            <section className="bg-[#251510]/94 border border-[#f5d6a5]/20 rounded-2xl p-5 sm:p-6 shadow-xl">
-              <div className="flex items-center justify-between gap-2 mb-4">
+            <section className="bg-[#251510]/94 border border-[#f5d6a5]/20 rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-display font-bold text-lg text-[#fbf6ec]">Votre personnage</h2>
-                  <p className="text-xs text-[#b9a68f]">Aperçu en direct autour de la table</p>
+                  <h2 className="font-display font-bold text-lg text-[#fbf6ec]">Personnalisation</h2>
+                  <p className="text-xs text-[#b9a68f]">Aperçu 3D en direct — récompenses débloquées en jouant</p>
                 </div>
                 <span className="inline-flex items-center gap-1.5 text-[11px] text-[#d8c8b0]">
                   <RotateCw className="w-3 h-3 text-[#f5c419]" />
@@ -302,12 +330,42 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 </span>
               </div>
 
+              {/* Local Profile Stats Strip */}
+              <div className="grid grid-cols-4 gap-2 p-2.5 rounded-xl bg-[#190e0b] border border-[#f5d6a5]/12 text-center">
+                <div>
+                  <div className="font-mono font-bold text-sm tabular-nums text-[#fbf6ec]">{profile.stats.gamesPlayed}</div>
+                  <div className="text-[10px] text-[#b9a68f]">Parties</div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-center gap-1 font-mono font-bold text-sm tabular-nums text-[#f5c419]">
+                    <Trophy className="w-3 h-3" />
+                    {profile.stats.wins}
+                  </div>
+                  <div className="text-[10px] text-[#b9a68f]">Victoires</div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-center gap-1 font-mono font-bold text-sm tabular-nums text-[#4ade80]">
+                    <Target className="w-3 h-3" />
+                    {profile.stats.perfectBets}
+                  </div>
+                  <div className="text-[10px] text-[#b9a68f]">Paris parfaits</div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-center gap-1 font-mono font-bold text-sm tabular-nums text-[#fb923c]">
+                    <Flame className="w-3 h-3" />
+                    {profile.stats.bestStreak}
+                  </div>
+                  <div className="text-[10px] text-[#b9a68f]">Série max</div>
+                </div>
+              </div>
+
               <div className="grid sm:grid-cols-[200px_1fr] gap-5 items-center">
                 {/* Live 3D turntable stage (solid dark background, zero backdrop-blur) */}
-                <div className="relative h-[220px] sm:h-[240px] w-full rounded-xl overflow-hidden border border-[#f5d6a5]/18 bg-[radial-gradient(circle_at_50%_42%,#3f2419_0%,#1c100b_68%,#130a07_100%)]">
+                <div className="relative h-[220px] sm:h-[250px] w-full rounded-xl overflow-hidden border border-[#f5d6a5]/18 bg-[radial-gradient(circle_at_50%_42%,#3f2419_0%,#1c100b_68%,#130a07_100%)]">
                   <CharacterPreview3D
                     color={me.avatarColor}
                     hat={me.hat}
+                    feltTheme={profile.feltTheme}
                     className="w-full h-full"
                   />
                   <div className="pointer-events-none absolute bottom-2 inset-x-2 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#fbf6ec]">
@@ -319,72 +377,216 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   </div>
                 </div>
 
-                {/* Color + Hat controls */}
-                <div className="space-y-4">
-                  {/* Solid color swatches */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#d8c8b0]">Couleur</span>
-                      <span className="text-xs text-[#f5c419]">
-                        {AVATAR_COLOR_OPTIONS.find((c) => c.hex.toLowerCase() === me.avatarColor.toLowerCase())?.label ?? ''}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {AVATAR_COLOR_OPTIONS.map((c) => {
-                        const active = me.avatarColor.toLowerCase() === c.hex.toLowerCase();
-                        return (
-                          <button
-                            key={c.hex}
-                            type="button"
-                            onClick={() => onUpdateColor(c.hex)}
-                            title={c.label}
-                            aria-label={`Couleur ${c.label}`}
-                            className={`w-8 h-8 rounded-full flex items-center justify-center transition-transform cursor-pointer border-2 ${
-                              active
-                                ? 'border-[#f5c419] scale-110 shadow-[0_0_0_2px_rgba(245,196,25,0.35)]'
-                                : 'border-black/40 hover:scale-105'
-                            }`}
-                            style={{ backgroundColor: c.hex }}
-                          >
-                            {active && <Check className="w-4 h-4 text-[#fbf6ec] drop-shadow" />}
-                          </button>
-                        );
-                      })}
-                    </div>
+                {/* Tabbed Customization Controls */}
+                <div className="space-y-3">
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#190e0b] border border-[#f5d6a5]/12">
+                    {(
+                      [
+                        { id: 'color', label: 'Couleur' },
+                        { id: 'hat', label: 'Chapeau' },
+                        { id: 'felt', label: 'Tapis' },
+                        { id: 'card', label: 'Cartes' },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setCustomTab(t.id)}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          customTab === t.id
+                            ? 'bg-[#f5c419] text-[#1c100c]'
+                            : 'text-[#d8c8b0] hover:text-[#fbf6ec]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
                   </div>
 
-                  {/* Hat selector */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#d8c8b0]">Chapeau</span>
-                      <span className="text-xs text-[#f5c419]">
-                        {HAT_OPTIONS.find((h) => h.id === me.hat)?.label ?? 'Aucun'}
-                      </span>
+                  {customTab === 'color' && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#d8c8b0]">Teinte du personnage</span>
+                        <span className="text-xs text-[#f5c419]">
+                          {AVATAR_COLOR_OPTIONS.find((c) => c.hex.toLowerCase() === me.avatarColor.toLowerCase())?.label ?? ''}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2.5">
+                        {AVATAR_COLOR_OPTIONS.map((c) => {
+                          const active = me.avatarColor.toLowerCase() === c.hex.toLowerCase();
+                          return (
+                            <button
+                              key={c.hex}
+                              type="button"
+                              onClick={() => onUpdateColor(c.hex)}
+                              title={c.label}
+                              aria-label={`Couleur ${c.label}`}
+                              className={`w-9 h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer border-2 ${
+                                active
+                                  ? 'border-[#f5c419] scale-110 shadow-[0_0_0_2px_rgba(245,196,25,0.35)]'
+                                  : 'border-black/40 hover:scale-105'
+                              }`}
+                              style={{ backgroundColor: c.hex }}
+                            >
+                              {active && <Check className="w-4 h-4 text-[#fbf6ec] drop-shadow" />}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {HAT_OPTIONS.map((opt) => {
-                        const selected = me.hat === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => onUpdateHat(opt.id)}
-                            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl border text-center transition-all cursor-pointer ${
-                              selected
-                                ? 'bg-[#f5c419]/20 border-[#f5c419] text-[#fbf6ec]'
-                                : 'bg-[#1b100c] border-[#f5d6a5]/12 text-[#c7b59d] hover:border-[#f5d6a5]/35 hover:text-[#fbf6ec]'
-                            }`}
-                          >
-                            <HatIcon hat={opt.id} color={me.avatarColor} className="w-6 h-6" />
-                            <span className="text-[10px] font-medium leading-tight truncate w-full">
-                              {opt.label}
-                            </span>
-                          </button>
-                        );
-                      })}
+                  )}
+
+                  {customTab === 'hat' && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#d8c8b0]">Chapeaux ({HAT_OPTIONS.length})</span>
+                        <span className="text-xs text-[#f5c419]">
+                          {HAT_OPTIONS.find((h) => h.id === me.hat)?.label ?? 'Aucun'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-[188px] overflow-y-auto pr-1">
+                        {HAT_OPTIONS.map((opt) => {
+                          const unlocked = isHatUnlocked(opt.id, profile.stats);
+                          const rule = HAT_UNLOCK_RULES[opt.id];
+                          const selected = me.hat === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={!unlocked}
+                              onClick={() => unlocked && onUpdateHat(opt.id)}
+                              title={unlocked ? opt.label : `Déblocage : ${rule?.unlockHint}`}
+                              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl border text-center transition-all ${
+                                !unlocked
+                                  ? 'bg-[#170e0a] border-[#f5d6a5]/8 text-[#7a6856] opacity-65 cursor-not-allowed'
+                                  : selected
+                                    ? 'bg-[#f5c419]/20 border-[#f5c419] text-[#fbf6ec] cursor-pointer'
+                                    : 'bg-[#1b100c] border-[#f5d6a5]/12 text-[#c7b59d] hover:border-[#f5d6a5]/35 hover:text-[#fbf6ec] cursor-pointer'
+                              }`}
+                            >
+                              {!unlocked && (
+                                <Lock className="absolute top-1 right-1 w-2.5 h-2.5 text-[#f5c419]/80" />
+                              )}
+                              <HatIcon hat={opt.id} color={me.avatarColor} className="w-6 h-6" />
+                              <span className="text-[10px] font-medium leading-tight truncate w-full">
+                                {opt.label}
+                              </span>
+                              {!unlocked && rule && (
+                                <span className="text-[9px] text-[#f5c419]/80 leading-none truncate w-full">
+                                  {rule.unlockHint}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  )}
+
+                  {customTab === 'felt' && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#d8c8b0]">Couleur du tapis</span>
+                        <span className="text-xs text-[#f5c419]">
+                          {FELT_THEMES.find((f) => f.id === profile.feltTheme)?.label}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {FELT_THEMES.map((felt) => {
+                          const unlocked = felt.isUnlocked(profile.stats);
+                          const selected = profile.feltTheme === felt.id;
+                          return (
+                            <button
+                              key={felt.id}
+                              type="button"
+                              disabled={!unlocked}
+                              onClick={() => unlocked && onSelectFeltTheme(felt.id)}
+                              title={unlocked ? felt.label : `Déblocage : ${felt.unlockHint}`}
+                              className={`relative flex items-center gap-2 p-2 rounded-xl border text-left transition-all ${
+                                !unlocked
+                                  ? 'bg-[#170e0a] border-[#f5d6a5]/8 text-[#7a6856] opacity-65 cursor-not-allowed'
+                                  : selected
+                                    ? 'bg-[#f5c419]/18 border-[#f5c419] text-[#fbf6ec] cursor-pointer'
+                                    : 'bg-[#1b100c] border-[#f5d6a5]/12 text-[#d8c8b0] hover:border-[#f5d6a5]/35 cursor-pointer'
+                              }`}
+                            >
+                              <span
+                                className="w-7 h-7 rounded-full shrink-0 border-2 border-[#c89b4b]/60"
+                                style={{
+                                  background: `radial-gradient(circle at 35% 35%, ${felt.centerHex}, ${felt.edgeHex})`,
+                                }}
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-[11px] font-semibold truncate">{felt.label}</span>
+                                {!unlocked && felt.unlockHint && (
+                                  <span className="flex items-center gap-1 text-[9px] text-[#f5c419]/85 truncate">
+                                    <Lock className="w-2.5 h-2.5 shrink-0" />
+                                    {felt.unlockHint}
+                                  </span>
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {customTab === 'card' && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#d8c8b0]">Style du dos de cartes</span>
+                        <span className="text-xs text-[#f5c419]">
+                          {CARD_BACK_THEMES.find((c) => c.id === profile.cardBack)?.label}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {CARD_BACK_THEMES.map((cb) => {
+                          const unlocked = cb.isUnlocked(profile.stats);
+                          const selected = profile.cardBack === cb.id;
+                          return (
+                            <button
+                              key={cb.id}
+                              type="button"
+                              disabled={!unlocked}
+                              onClick={() => unlocked && onSelectCardBack(cb.id)}
+                              title={unlocked ? cb.label : `Déblocage : ${cb.unlockHint}`}
+                              className={`relative flex flex-col items-center gap-1.5 p-2 rounded-xl border transition-all ${
+                                !unlocked
+                                  ? 'bg-[#170e0a] border-[#f5d6a5]/8 text-[#7a6856] opacity-65 cursor-not-allowed'
+                                  : selected
+                                    ? 'bg-[#f5c419]/18 border-[#f5c419] text-[#fbf6ec] cursor-pointer'
+                                    : 'bg-[#1b100c] border-[#f5d6a5]/12 text-[#d8c8b0] hover:border-[#f5d6a5]/35 cursor-pointer'
+                              }`}
+                            >
+                              {!unlocked && (
+                                <Lock className="absolute top-1.5 right-1.5 w-3 h-3 text-[#f5c419]/80" />
+                              )}
+                              <CardBackView size="sm" backTheme={cb.id} />
+                              <span className="text-[10px] font-semibold truncate w-full text-center">
+                                {cb.label}
+                              </span>
+                              {!unlocked && cb.unlockHint && (
+                                <span className="text-[9px] text-[#f5c419]/85 leading-none text-center">
+                                  {cb.unlockHint}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#f5d6a5]/10">
+                <p className="text-[11px] text-[#9c8771]">
+                  {discordUser
+                    ? `Connecté en tant que ${discordUser.displayName} — stats synchronisées.`
+                    : 'Progression locale active — connectez Discord pour synchroniser.'}
+                </p>
+                <DiscordLoginButton user={discordUser} onAuthChanged={onRefreshDiscord} compact />
               </div>
             </section>
           )}

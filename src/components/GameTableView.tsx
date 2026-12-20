@@ -9,20 +9,26 @@ import {
   Box,
   Check,
   Clock,
+  Copy,
   Crown,
   Eye,
   LogOut,
   RotateCcw,
   ShieldAlert,
+  Sparkles,
   Trophy,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import {
   MISSION_MAP,
   type PlayingCard,
   type RoomStateView,
 } from '../../shared/types';
+import {
+  formatPodiumForDiscord,
+  type CardBackId,
+  type FeltThemeId,
+  type PlayerStats,
+} from '../lib/profile';
 import {
   CardBackView,
   ChiliIcon,
@@ -31,11 +37,15 @@ import {
 } from './CardVisuals';
 import { TavernScene3D, type TableViewMode } from './TavernScene3D';
 import { HatIcon } from './HatIcon';
+import { AudioSettingsMenu } from './AudioSettingsMenu';
+import { MissionIntroOverlay } from './MissionIntroOverlay';
 
 interface GameTableViewProps {
   state: RoomStateView;
-  muted: boolean;
-  onToggleMute: () => void;
+  feltTheme: FeltThemeId;
+  cardBack: CardBackId;
+  stats: PlayerStats;
+  newlyUnlocked: string[];
   onOpenScoreboard: () => void;
   onOpenRules: () => void;
   onLeave: () => void;
@@ -56,8 +66,10 @@ interface GameTableViewProps {
 
 export const GameTableView: React.FC<GameTableViewProps> = ({
   state,
-  muted,
-  onToggleMute,
+  feltTheme,
+  cardBack,
+  stats,
+  newlyUnlocked,
   onOpenScoreboard,
   onOpenRules,
   onLeave,
@@ -80,6 +92,16 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   const [showMissionDetail, setShowMissionDetail] = useState(false);
   const [viewMode, setViewMode] = useState<TableViewMode>('bar3d');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [penaltyShake, setPenaltyShake] = useState(false);
+  const [copiedDiscord, setCopiedDiscord] = useState(false);
+  const [missionIntroDoneKey, setMissionIntroDoneKey] = useState<string | null>(null);
+  const [introReplayNonce, setIntroReplayNonce] = useState(0);
+
+  const missionIntroKey =
+    state.phase === 'MISSION_REVEAL' && state.activeMission
+      ? `${state.code}:${state.roundNumber}:${state.activeMission.id}:${introReplayNonce}`
+      : null;
+  const showMissionIntro = Boolean(missionIntroKey && missionIntroDoneKey !== missionIntroKey);
 
   const me = state.players.find((p) => p.id === state.myId)!;
   const opponents = state.players.filter((p) => p.id !== state.myId);
@@ -106,12 +128,54 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     (!state.activeCheatEvent || state.activeCheatEvent.resolved);
 
   const cheatActive = Boolean(state.activeCheatEvent && !state.activeCheatEvent.resolved);
+  const memoryActive =
+    state.phase === 'BETTING' &&
+    state.activeMission?.id === 'base_memory_3s' &&
+    state.memoryRevealEndsAt !== null &&
+    state.memoryRevealEndsAt > nowMs;
 
   useEffect(() => {
     if (!cheatActive) return;
     const id = setInterval(() => setNowMs(Date.now()), 200);
     return () => clearInterval(id);
   }, [cheatActive]);
+
+  useEffect(() => {
+    if (!state.memoryRevealEndsAt || state.phase !== 'BETTING' || state.activeMission?.id !== 'base_memory_3s') {
+      return;
+    }
+    const endAt = state.memoryRevealEndsAt;
+    let rafId = 0;
+    const tick = () => {
+      const now = Date.now();
+      setNowMs(now);
+      if (now < endAt) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    tick();
+    return () => cancelAnimationFrame(rafId);
+  }, [state.memoryRevealEndsAt, state.phase, state.activeMission?.id]);
+
+  // Brief tactile screen shake when receiving a Pili penalty at round end
+  useEffect(() => {
+    if (state.phase !== 'ROUND_SUMMARY') return;
+    const myRes = state.lastRoundResults?.find((r) => r.playerId === state.myId);
+    if (!myRes || myRes.penalty <= 0) return;
+    setPenaltyShake(true);
+    const t = window.setTimeout(() => setPenaltyShake(false), 450);
+    return () => clearTimeout(t);
+  }, [state.phase, state.roundNumber, state.myId, state.lastRoundResults]);
+
+  const handleCopyDiscord = async () => {
+    try {
+      await navigator.clipboard.writeText(formatPodiumForDiscord(state));
+      setCopiedDiscord(true);
+      window.setTimeout(() => setCopiedDiscord(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const handleCardClick = (card: PlayingCard) => {
     if (isMyMysteryPick) {
@@ -183,7 +247,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   const is3D = viewMode === 'bar3d';
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col overflow-x-hidden">
+    <div className={`relative min-h-screen w-full flex flex-col overflow-x-hidden ${penaltyShake ? 'animate-pili-penalty' : ''}`}>
       {/* Live Procedural Three.js Liar's Bar Tavern Scene with 3D characters & cards on felt */}
       <TavernScene3D
         viewMode={viewMode}
@@ -195,6 +259,8 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         lastTrickWinnerId={state.lastTrickWinnerId}
         trickNumber={state.trickNumber}
         activeMission={state.activeMission}
+        feltTheme={feltTheme}
+        cardBack={cardBack}
       />
       {/* Subtle dark vignette (no backdrop-blur for smooth WebGL performance) */}
       <div className="fixed inset-0 z-[1] bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0)_28%,rgba(12,6,4,0.62)_100%)] pointer-events-none" />
@@ -257,14 +323,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           >
             <BookOpen className="w-4 h-4" />
           </button>
-          <button
-            type="button"
-            onClick={onToggleMute}
-            className="p-1.5 rounded-lg text-[#d8c8b0] hover:text-[#fbf6ec] hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label={muted ? 'Activer le son' : 'Couper le son'}
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
+          <AudioSettingsMenu />
           <button
             type="button"
             onClick={onLeave}
@@ -430,11 +489,30 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 <span aria-hidden="true">·</span>
                 <span>Somme des paris : <strong className="font-mono text-[#f5c419]">{state.totalBetsPlaced}</strong></span>
               </div>
-              {state.activeMission?.id === 'base_memory_3s' && state.memoryRevealEndsAt !== null && nowMs < state.memoryRevealEndsAt && (
-                <p className="text-xs font-bold text-[#f5c419] tabular-nums">
-                  Mémorisez vos cartes ! {Math.max(1, Math.ceil((state.memoryRevealEndsAt - nowMs) / 1000))}s restantes…
-                </p>
-              )}
+              {memoryActive && state.memoryRevealEndsAt !== null && (() => {
+                const remainingMs = Math.max(0, state.memoryRevealEndsAt - nowMs);
+                const pct = Math.max(0, Math.min(100, (remainingMs / 3000) * 100));
+                const barColor =
+                  pct > 60 ? '#4ade80' : pct > 30 ? '#f5c419' : '#ef4444';
+                return (
+                  <div className="pt-1 space-y-1">
+                    <div className="flex items-center justify-between gap-4 text-[11px] font-bold tabular-nums">
+                      <span className="text-[#f5c419]">Mémorisez vos cartes !</span>
+                      <span style={{ color: barColor }}>{(remainingMs / 1000).toFixed(1)}s</span>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-black/50 border border-[#f5d6a5]/20 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-[background-color] duration-150"
+                        style={{
+                          width: `${pct}%`,
+                          backgroundColor: barColor,
+                          boxShadow: `0 0 10px ${barColor}66`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
               {state.activeMission?.id === 'base_forbid_bet' && state.activeMission.forbiddenBetValue !== undefined && (
                 <p className="text-xs font-semibold text-[#fca5a5]">
                   Mission : interdiction de parier <span className="font-mono">{state.activeMission.forbiddenBetValue}</span>.
@@ -485,7 +563,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                           }`}
                         >
                           {pc.hidden && pc.playerId !== state.myId ? (
-                            <CardBackView size="xs" />
+                            <CardBackView size="xs" backTheme={cardBack} />
                           ) : (
                             <PlayingCardView
                               card={pc.card}
@@ -573,7 +651,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                       return (
                         <div key={pc.playerId} className="flex flex-col items-center gap-1.5 animate-card-pop">
                           {pc.hidden && pc.playerId !== state.myId ? (
-                            <CardBackView size="lg" />
+                            <CardBackView size="lg" backTheme={cardBack} />
                           ) : (
                             <PlayingCardView
                               card={pc.card}
@@ -856,7 +934,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             <div className="flex items-end justify-center gap-2 sm:gap-2.5 overflow-x-auto pb-1 pt-2 min-h-[128px]">
               {state.myHiddenInFrontMode ? (
                 Array.from({ length: me.handCount }, (_, idx) => (
-                  <CardBackView key={idx} size="md" mystery />
+                  <CardBackView key={idx} size="md" mystery backTheme={cardBack} />
                 ))
               ) : state.myHand.length === 0 ? (
                 <p className="text-xs text-[#9c8771] py-8">
@@ -906,8 +984,17 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         </section>
       </main>
 
-      {/* MISSION REVEAL OVERLAY — waits until EVERY human player reads & confirms! */}
-      {state.phase === 'MISSION_REVEAL' && state.activeMission && (
+      {/* MISSION REVEAL OVERLAY — plays neon/3D intro animation BEFORE slamming in the card! */}
+      {state.phase === 'MISSION_REVEAL' && state.activeMission && showMissionIntro && (
+        <MissionIntroOverlay
+          key={missionIntroKey!}
+          mission={state.activeMission}
+          cardBack={cardBack}
+          onComplete={() => setMissionIntroDoneKey(missionIntroKey)}
+        />
+      )}
+
+      {state.phase === 'MISSION_REVEAL' && state.activeMission && !showMissionIntro && (
         <div
           className="fixed inset-0 z-40 bg-black/78 flex items-center justify-center p-4"
           role="dialog"
@@ -915,7 +1002,17 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         >
           <div className="flex flex-col items-center gap-5 max-w-md w-full bg-[rgba(28,16,11,0.96)] border border-[#f5d6a5]/25 rounded-2xl p-6 shadow-2xl animate-fade-up">
             <div className="text-center space-y-1">
-              <p className="text-xs text-[#f5c419] font-semibold">Manche {state.roundNumber}</p>
+              <div className="flex items-center justify-center gap-2">
+                <p className="text-xs text-[#f5c419] font-semibold">Manche {state.roundNumber}</p>
+                <span className="text-[#806a55]" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => setIntroReplayNonce((n) => n + 1)}
+                  className="text-[11px] text-[#d8c8b0] hover:text-[#f5c419] underline cursor-pointer"
+                >
+                  Revoir l’anim
+                </button>
+              </div>
               <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-[#fbf6ec]">
                 Nouvelle carte Mission
               </h2>
@@ -924,7 +1021,9 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
               </p>
             </div>
 
-            <MissionCardView mission={state.activeMission} />
+            <div className="animate-mission-slam">
+              <MissionCardView mission={state.activeMission} />
+            </div>
 
             {/* Live player read checklist */}
             <div className="w-full pt-1 space-y-2">
@@ -1196,6 +1295,33 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                   );
                 })}
             </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] text-[#d8c8b0] bg-[#1a0f0b] rounded-xl py-2 px-3 border border-[#f5d6a5]/10">
+              <span>Parties : <strong className="font-mono text-[#fbf6ec] tabular-nums">{stats.gamesPlayed}</strong></span>
+              <span aria-hidden="true">·</span>
+              <span>Victoires : <strong className="font-mono text-[#f5c419] tabular-nums">{stats.wins}</strong></span>
+              <span aria-hidden="true">·</span>
+              <span>Paris parfaits : <strong className="font-mono text-[#4ade80] tabular-nums">{stats.perfectBets}</strong></span>
+            </div>
+
+            {newlyUnlocked.length > 0 && (
+              <div className="rounded-xl bg-[#f5c419]/15 border border-[#f5c419]/55 px-4 py-2.5 text-left space-y-1">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#f5c419]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Nouvelles récompenses débloquées !
+                </p>
+                <p className="text-xs text-[#fbf6ec]">{newlyUnlocked.join(' · ')}</p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleCopyDiscord}
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#5865F2]/20 hover:bg-[#5865F2]/35 border border-[#5865F2]/60 text-xs font-semibold text-[#e0e7ff] transition-colors cursor-pointer"
+            >
+              {copiedDiscord ? <Check className="w-3.5 h-3.5 text-[#4ade80]" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedDiscord ? 'Podium copié pour Discord !' : 'Copier le podium pour Discord'}
+            </button>
 
             {me.isHost ? (
               <div className="flex gap-3">

@@ -1,9 +1,11 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import http from 'http';
 import path from 'path';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMessage, ServerMessage } from './shared/types.js';
 import { PiliPiliEngine } from './server/gameEngine.js';
+import { registerDiscordAuthRoutes } from './server/discordAuth.js';
 
 interface SocketMeta {
   ws: WebSocket;
@@ -16,11 +18,16 @@ const isProd = process.env.NODE_ENV === 'production';
 
 async function bootstrap() {
   const app = express();
+  // Trust upstream reverse proxy so Secure + SameSite=None cookies work over HTTPS termination
+  app.set('trust proxy', 1);
   app.use(express.json());
+  app.use(cookieParser());
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
+
+  registerDiscordAuthRoutes(app);
 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });

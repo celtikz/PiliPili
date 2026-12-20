@@ -6,6 +6,7 @@ import {
   type MissionId,
   type PlayingCard,
 } from '../../shared/types';
+import { CARD_BACK_MAP, type CardBackId } from '../lib/profile';
 
 export const JOKER_IMG = '/src/assets/images/pili_joker_tiki_1797705382269.jpg';
 export const CHILI_IMG = '/src/assets/images/pili_chili_card_1797705381700.jpg';
@@ -168,21 +169,65 @@ export const PlayingCardView: React.FC<PlayingCardViewProps> = ({
 export const CardBackView: React.FC<{
   size?: 'xs' | 'sm' | 'md' | 'lg';
   mystery?: boolean;
+  backTheme?: CardBackId;
   className?: string;
-}> = ({ size = 'md', mystery = false, className = '' }) => {
+}> = ({ size = 'md', mystery = false, backTheme = 'classic', className = '' }) => {
   const s = SIZE_CLASSES[size];
+  const theme = CARD_BACK_MAP[backTheme] ?? CARD_BACK_MAP.classic;
+
   return (
     <div
-      className={`relative shrink-0 overflow-hidden border-2 border-[#4d3527] bg-[#1e130e] shadow-[0_5px_12px_rgba(0,0,0,0.45)] ${s.box} ${className}`}
+      className={`relative shrink-0 overflow-hidden border-2 shadow-[0_5px_12px_rgba(0,0,0,0.45)] ${s.box} ${className}`}
+      style={{ backgroundColor: theme.bgHex, borderColor: backTheme === 'classic' ? '#4d3527' : theme.borderHex }}
       aria-label="Carte face cachée"
     >
-      <div className="relative w-full h-full rounded-[inherit] overflow-hidden">
-        <img
-          src={CARD_BACK_IMG}
-          alt="Dos de carte"
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover scale-[1.28] pointer-events-none"
-        />
+      <div className="relative w-full h-full rounded-[inherit] overflow-hidden flex items-center justify-center">
+        {backTheme === 'classic' ? (
+          <img
+            src={CARD_BACK_IMG}
+            alt="Dos de carte"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover scale-[1.28] pointer-events-none"
+          />
+        ) : (
+          <svg
+            viewBox="0 0 80 120"
+            className="w-full h-full pointer-events-none"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <rect width="80" height="120" fill={theme.bgHex} />
+            <rect x="5" y="5" width="70" height="110" rx="6" fill="none" stroke={theme.borderHex} strokeWidth="3.5" />
+            <rect x="11" y="11" width="58" height="98" rx="4" fill="none" stroke={theme.borderHex} strokeWidth="1.2" opacity="0.5" />
+            {backTheme === 'chili' && (
+              <>
+                <path d="M40 20 L62 60 L40 100 L18 60 Z" fill={theme.accentHex} opacity="0.88" />
+                <path d="M40 34 C48 48 52 60 40 84 C28 60 32 48 40 34 Z" fill={theme.badgeHex} />
+                <circle cx="40" cy="60" r="6" fill={theme.bgHex} />
+              </>
+            )}
+            {backTheme === 'gold' && (
+              <>
+                <path d="M40 18 L64 60 L40 102 L16 60 Z" fill="none" stroke={theme.borderHex} strokeWidth="3" />
+                <path d="M40 32 L54 60 L40 88 L26 60 Z" fill={theme.accentHex} opacity="0.85" />
+                <circle cx="40" cy="60" r="9" fill={theme.badgeHex} />
+                <circle cx="20" cy="22" r="3" fill={theme.badgeHex} opacity="0.7" />
+                <circle cx="60" cy="22" r="3" fill={theme.badgeHex} opacity="0.7" />
+                <circle cx="20" cy="98" r="3" fill={theme.badgeHex} opacity="0.7" />
+                <circle cx="60" cy="98" r="3" fill={theme.badgeHex} opacity="0.7" />
+              </>
+            )}
+            {backTheme === 'wave' && (
+              <>
+                <path d="M10 38 Q25 26 40 38 T70 38" fill="none" stroke={theme.borderHex} strokeWidth="2.5" opacity="0.75" />
+                <path d="M10 60 Q25 48 40 60 T70 60" fill="none" stroke={theme.accentHex} strokeWidth="3.5" />
+                <path d="M10 82 Q25 70 40 82 T70 82" fill="none" stroke={theme.borderHex} strokeWidth="2.5" opacity="0.75" />
+                <circle cx="40" cy="60" r="10" fill={theme.bgHex} stroke={theme.badgeHex} strokeWidth="2.5" />
+                <circle cx="40" cy="60" r="4" fill={theme.badgeHex} />
+              </>
+            )}
+          </svg>
+        )}
         {mystery && (
           <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
             <span className="font-display font-extrabold text-[#f5c419] text-2xl drop-shadow">?</span>

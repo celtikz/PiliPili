@@ -106,6 +106,7 @@ interface ServerRoom {
   phaseEndsAt: number | null;
   timers: ReturnType<typeof setTimeout>[];
   createdAt: number;
+  lastActivityAt: number;
 }
 
 function getCardColor(value: number): CardColor {
@@ -151,12 +152,52 @@ function shortId(): string {
   return crypto.randomBytes(6).toString('hex');
 }
 
+const CLEANUP_INTERVAL_MS = 10 * 60 * 1000; // every 10 minutes
+const DISCONNECTED_ROOM_TTL_MS = 30 * 60 * 1000; // 30 minutes with no connected humans
+const MAX_ROOM_IDLE_MS = 4 * 60 * 60 * 1000; // 4 hours absolute idle cap
+
 export class PiliPiliEngine {
   private rooms = new Map<string, ServerRoom>();
   private onBroadcast: (roomCode: string) => void;
+  private cleanupTimer: ReturnType<typeof setInterval>;
 
   constructor(onBroadcast: (roomCode: string) => void) {
-    this.onBroadcast = onBroadcast;
+    this.onBroadcast = (roomCode: string) => {
+      const room = this.rooms.get(roomCode);
+      if (room) {
+        room.lastActivityAt = Date.now();
+      }
+      onBroadcast(roomCode);
+    };
+    this.cleanupTimer = setInterval(() => {
+      this.cleanupInactiveRooms();
+    }, CLEANUP_INTERVAL_MS);
+    this.cleanupTimer.unref?.();
+  }
+
+  public cleanupInactiveRooms(now = Date.now()): number {
+    let removed = 0;
+    for (const [code, room] of this.rooms.entries()) {
+      const idleMs = now - room.lastActivityAt;
+      const hasConnectedHuman = room.players.some((p) => !p.isBot && p.isConnected);
+      const expired =
+        idleMs >= MAX_ROOM_IDLE_MS ||
+        (!hasConnectedHuman && idleMs >= DISCONNECTED_ROOM_TTL_MS);
+      if (expired) {
+        this.clearTimers(room);
+        this.rooms.delete(code);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
+  public dispose() {
+    clearInterval(this.cleanupTimer);
+    for (const room of this.rooms.values()) {
+      this.clearTimers(room);
+    }
+    this.rooms.clear();
   }
 
   private clearTimers(room: ServerRoom) {
@@ -262,6 +303,7 @@ export class PiliPiliEngine {
       phaseEndsAt: null,
       timers: [],
       createdAt: Date.now(),
+      lastActivityAt: Date.now(),
     };
 
     this.addLog(room, `${player.name} a ouvert la table ${code}.`, 'accent');

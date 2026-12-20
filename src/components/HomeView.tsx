@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { BookOpen, ArrowRight, Users } from 'lucide-react';
 import type { PlayingCard } from '../../shared/types';
 import { getSavedPlayerName } from '../lib/usePiliSocket';
+import type { DiscordUser } from '../lib/discordAuth';
 import { ChiliIcon, PlayingCardView, TABLE_BG_IMG } from './CardVisuals';
+import { DiscordLoginButton } from './DiscordLoginButton';
 
 const SHOWCASE_CARDS: Array<{ card: PlayingCard; rotate: string; offset: string }> = [
   { card: { id: 's18', value: 18, isJoker: false, color: 'green' }, rotate: '-rotate-[14deg]', offset: 'translate-y-4' },
@@ -15,6 +17,8 @@ const SHOWCASE_CARDS: Array<{ card: PlayingCard; rotate: string; offset: string 
 interface HomeViewProps {
   connected: boolean;
   joining: boolean;
+  discordUser: DiscordUser | null;
+  onRefreshDiscord: () => void;
   onCreateRoom: (name: string) => void;
   onJoinRoom: (code: string, name: string) => void;
   onOpenRules: () => void;
@@ -23,6 +27,8 @@ interface HomeViewProps {
 export const HomeView: React.FC<HomeViewProps> = ({
   connected,
   joining,
+  discordUser,
+  onRefreshDiscord,
   onCreateRoom,
   onJoinRoom,
   onOpenRules,
@@ -30,6 +36,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [name, setName] = useState(() => getSavedPlayerName());
   const [roomCode, setRoomCode] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (discordUser && !name.trim()) {
+      setName(discordUser.displayName.slice(0, 18));
+    }
+  }, [discordUser, name]);
 
   useEffect(() => {
     try {
@@ -99,14 +111,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
             15 Missions
           </button>
         </nav>
-        <button
-          type="button"
-          onClick={onOpenRules}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold text-[#fbf6ec] bg-[#2f1d16]/90 border border-[#f5d6a5]/20 hover:bg-[#3f261d] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          Mémo règles
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <DiscordLoginButton user={discordUser} onAuthChanged={onRefreshDiscord} compact />
+          <button
+            type="button"
+            onClick={onOpenRules}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold text-[#fbf6ec] bg-[#2f1d16]/90 border border-[#f5d6a5]/20 hover:bg-[#3f261d] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            Mémo règles
+          </button>
+        </div>
       </header>
 
       {/* Main split / centered table entry */}

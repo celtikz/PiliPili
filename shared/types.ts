@@ -391,7 +391,12 @@ export type HatId =
   | 'beret'
   | 'crown'
   | 'beanie'
-  | 'straw';
+  | 'straw'
+  | 'pirate'
+  | 'viking'
+  | 'wizard'
+  | 'halo'
+  | 'chef';
 
 export interface HatOption {
   id: HatId;
@@ -408,6 +413,11 @@ export const HAT_OPTIONS: HatOption[] = [
   { id: 'crown', label: 'Couronne' },
   { id: 'beanie', label: 'Bonnet' },
   { id: 'straw', label: 'Chapeau paille' },
+  { id: 'pirate', label: 'Tricorne' },
+  { id: 'viking', label: 'Viking' },
+  { id: 'wizard', label: 'Sorcier' },
+  { id: 'halo', label: 'Auréole' },
+  { id: 'chef', label: 'Toque chef' },
 ];
 
 export interface AvatarColorOption {

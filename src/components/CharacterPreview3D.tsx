@@ -2,11 +2,13 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { HatId } from '../../shared/types';
+import { FELT_THEME_MAP, type FeltThemeId } from '../lib/profile';
 import { buildHat3D, detectSoftwareWebGL } from './TavernScene3D';
 
 interface CharacterPreview3DProps {
   color: string;
   hat: HatId;
+  feltTheme?: FeltThemeId;
   className?: string;
 }
 
@@ -28,10 +30,11 @@ function disposeGroup(group: THREE.Group, skipMaterial: THREE.Material) {
 export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
   color,
   hat,
+  feltTheme = 'emerald',
   className = '',
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const propsRef = useRef({ color, hat });
+  const propsRef = useRef({ color, hat, feltTheme });
   const dragRef = useRef({
     dragging: false,
     lastX: 0,
@@ -41,8 +44,8 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
   });
 
   useEffect(() => {
-    propsRef.current = { color, hat };
-  }, [color, hat]);
+    propsRef.current = { color, hat, feltTheme };
+  }, [color, hat, feltTheme]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -102,8 +105,9 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
       roughness: 0.7,
       metalness: 0.05,
     });
+    const initialFeltHex = FELT_THEME_MAP[propsRef.current.feltTheme]?.pedestalHex ?? 0x164a32;
     const feltMat = new THREE.MeshStandardMaterial({
-      color: 0x164a32,
+      color: initialFeltHex,
       roughness: 0.92,
       metalness: 0.0,
     });
@@ -185,6 +189,7 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
     syncHat();
 
     const targetColor = new THREE.Color(propsRef.current.color);
+    const targetFeltColor = new THREE.Color(initialFeltHex);
 
     const resizeObserver = new ResizeObserver(() => {
       const w = mount.clientWidth || 240;
@@ -224,9 +229,11 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.getElapsedTime();
 
-      // Smoothly transition uni color
+      // Smoothly transition uni color & felt pedestal theme
       targetColor.set(propsRef.current.color);
       uniMat.color.lerp(targetColor, Math.min(1, dt * 12));
+      targetFeltColor.setHex(FELT_THEME_MAP[propsRef.current.feltTheme]?.pedestalHex ?? 0x164a32);
+      feltMat.color.lerp(targetFeltColor, Math.min(1, dt * 8));
 
       // Swap hat instantaneously with subtle pop-in animation
       syncHat();
